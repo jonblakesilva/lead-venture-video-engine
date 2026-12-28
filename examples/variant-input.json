@@ -1,0 +1,19 @@
+[
+  {
+    "name": "clip-001",
+    "props": {
+      "video": "clip-001.mp4",
+      "durationSeconds": 30,
+      "words": [],
+      "brand": {
+        "name": "Lead Venture",
+        "background": "#101827",
+        "foreground": "#ffffff",
+        "accent": "#35e0b0"
+      },
+      "visuals": [],
+      "layout": "full",
+      "focusX": 50
+    }
+  }
+]
