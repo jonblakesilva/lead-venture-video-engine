@@ -162,3 +162,7 @@ Six original carousel presets, optional approved photos, PNG slides, and offline
 ## Rich Media Studio
 
 Experimental local face candidate extraction, background removal, waveform audiograms, slow-zoom quote videos, sourced bar chart infographics and mixed visual carousel slides (photo, diagram, statistic). See [Rich Media](docs/RICH_MEDIA.md). Optional dependencies and model download required; untested. Visual carousel plans use style=visual and per-slide layout=photo, diagram or stat with approved assets or sourced numbers.
+
+## Production review
+
+Batch jobs continue after failures and save a resumable JSON report in out/. Resume with the same input; existing conflicting outputs must be moved manually. Review rendered PNGs using `python scripts/contact_sheet.py out/cards out/contact-sheet.png`. These changes are not yet verified by a completed test run.
