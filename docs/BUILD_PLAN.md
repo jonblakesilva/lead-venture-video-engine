@@ -9,3 +9,5 @@ Implement modules in small commits, then run integration and quality passes. Kee
 7. Batch rendering, cost ledger and review reports.
 8. Integration tests, real footage, actual README previews and release.
 No paid services enabled by default. No automatic publishing. Keep private footage local.
+
+9. Content Multiplier 3X: variation presets, batch job generation, independent creative plans, performance comparison and render verification.
