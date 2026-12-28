@@ -22,7 +22,9 @@ Status: [x] code committed, not necessarily tested; [ ] pending.
 - [x] Local review dashboard and timeline
 - [x] Dashboard letter deck editing, approval and render controls
 - [ ] Automatic speaker tracking and multicamera
-- [ ] Semantic bad take detection
+- [x] Optional offline semantic retake suggestions and word-level mistake review
+- [x] Reviewed cuts with retimed captions, short audio fades, logo overlay and mobile playback export
+- [ ] Evaluate retake precision on a broader labeled set
 - [x] HyperFrames adapter and 40 motion presets (32 slide entrances, 8 speaker effects, partial render coverage)
 - [x] Original generated cue library and rights-gated letter template import
 - [ ] Select distribution license with owner
@@ -30,4 +32,4 @@ Status: [x] code committed, not necessarily tested; [ ] pending.
 - [ ] Full integration testing, real renders and README previews
 - [ ] White label edition after core release
 
-See [local verification limits](RENDERERS.md#verification-limits). Face tracking and synchronized manual switches are available. Restart cues and near-duplicate detection are heuristics. Kinetic captions and letter contrast checks are implemented. The vertical renderer was tested with two private recordings and manually timed transcripts. Automated transcription and multi-speaker validation remain open.
+See [local verification limits](RENDERERS.md#verification-limits). Face tracking and synchronized manual switches are available. See [take review](TAKE_REVIEW.md) for word rules and optional semantic comparison. Kinetic captions and letter contrast checks are implemented. The vertical renderer was tested with two private recordings and manually timed transcripts. Automated transcription and multi-speaker validation remain open.

@@ -1,0 +1,131 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Lead Venture · Take review</title>
+<style>
+*{box-sizing:border-box}
+body{background:#1a1d27;color:white;font:16px/1.5 system-ui;width:min(94%,1150px);margin:3vh auto}
+header,nav{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center}
+header{border-bottom:1px solid #454858;padding-bottom:20px;font-weight:700}
+main{display:grid;grid-template-columns:2fr 3fr;gap:4vw;margin-top:24px}
+button,label{cursor:pointer;color:white;background:#303442;border:1px solid transparent;border-radius:6px;padding:8px 12px;font:inherit}
+button:disabled{opacity:.45;cursor:default}
+button:hover,button.live{border-color:#fb923c}
+#save,label{background:#fb923c;color:#1a1d27;font-weight:bold}
+video{width:100%;max-height:65vh;background:#12141b;border-radius:10px}
+#words{margin-bottom:20px;max-height:41vh;overflow:auto}
+#words button{padding:5px;margin:2px}
+#words [aria-pressed=true]{text-decoration:line-through;color:#ffbeaf;background:#592f31}
+small,output{color:#fb923c}
+p{color:#d1d5db}
+h1{margin:0;font-size:28px}
+#flags div{border-top:1px solid #454858;padding:10px 0}
+#flags button{margin-right:6px}
+@media(max-width:680px){main{display:block}video{max-height:36vh}}
+</style>
+<header>THE LEAD VENTURE <label>Load original video<input id="file" type="file" accept="video/*" hidden></label></header>
+<main><div><video controls playsinline></video><nav><button id="play" disabled>Preview edit</button><button id="reset">Restore all</button></nav>
+<p>Preview skips removed words and trims long gaps around them. Check every join before exporting.</p><output></output></div>
+<section><h1>Review takes</h1><p>Click words to remove or restore them. Suggestions never change the edit automatically.</p>
+<div id="words"></div><nav><button id="save" disabled>Approve &amp; save plan</button></nav>
+<h2>Review suggestions</h2><div id="flags"></div></section></main>
+<script>
+const data=REVIEW_DATA, $=s=>document.querySelector(s),v=$('video'),words=data.words
+const removed=new Set()
+let preview=false, keep=[], checked=false
+function refresh(){
+  preview=false
+  checked=false
+  $('#save').disabled=true
+  keep=[]
+  let i=0
+  while(i<words.length){
+    if(removed.has(i)){i++;continue}
+    const begin=i
+    while(i+1<words.length&&!removed.has(i+1))i++
+    const start=begin===0?0:Math.max(words[begin-1].end,words[begin].start-.08)
+    const end=i===words.length-1?v.duration:Math.min(words[i+1].start,words[i].end+.10)
+    keep.push({start,end})
+    i++
+  }
+  const valid=Number.isFinite(v.duration)&&keep.length>0&&keep.length<=100&&
+    words.at(-1).end<=v.duration+.05&&keep.every(s=>s.end-s.start>=.1)
+  $('#play').disabled=!valid
+  $('output').textContent=valid?removed.size+' words removed · '+keep.reduce((n,s)=>n+s.end-s.start,0).toFixed(2)+'s':'Load matching video and keep at least one phrase.'
+}
+$('#file').onchange=e=>{
+  const f=e.target.files[0]
+  if(!f)return
+  if(v.src)URL.revokeObjectURL(v.src)
+  v.src=URL.createObjectURL(f)
+  refresh()
+}
+v.onloadedmetadata=refresh
+const buttons=words.map((word,i)=>{
+  const b=document.createElement('button')
+  b.textContent=word.text
+  b.title=word.start.toFixed(2)+'s'
+  b.setAttribute('aria-pressed','false')
+  b.onclick=()=>{
+    v.pause()
+    if(removed.has(i))removed.delete(i);else removed.add(i)
+    b.setAttribute('aria-pressed',removed.has(i))
+    refresh()
+  }
+  $('#words').append(b)
+  return b
+})
+$('#reset').onclick=()=>{removed.clear();buttons.forEach(b=>b.setAttribute('aria-pressed','false'));refresh()}
+for(const flag of data.flags){
+  const row=document.createElement('div')
+  const text=document.createElement('p')
+  text.textContent=flag.reason+' · '+flag.excerpt+' '+(flag.following||[]).join(' ')
+  row.append(text)
+  for(const t of [flag.start,flag.compareStart]){
+    if(t===undefined)continue
+    const button=document.createElement('button')
+    button.textContent='Listen '+t.toFixed(2)+'s'
+    button.onclick=()=>{if(v.src){preview=false;v.currentTime=Math.max(0,t-.45);v.play()}}
+    row.append(button)
+  }
+  $('#flags').append(row)
+}
+if(!data.flags.length)$('#flags').textContent='No suggestions. Review the transcript for missed mistakes.'
+$('#play').onclick=()=>{
+  preview=true
+  v.currentTime=keep[0].start
+  v.play()
+}
+function done(){
+  preview=false
+  v.pause()
+  checked=true
+  $('#save').disabled=false
+}
+v.onended=()=>{if(preview)done()}
+let current=-1
+function tick(){
+  const t=v.currentTime
+  if(preview&&!v.seeking&&!v.paused){
+    const next=keep.find(s=>s.end>t)
+    if(!next)done()
+    else if(t<next.start-.002)v.currentTime=next.start
+  }
+  const n=words.findIndex(w=>w.start<=t&&t<w.end)
+  if(current!==n){
+    buttons[current]?.classList.remove('live')
+    buttons[n]?.classList.add('live')
+    current=n
+  }
+  requestAnimationFrame(tick)
+}
+tick()
+$('#save').onclick=()=>{
+  if(!checked)return
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({approved:true,keep},null,2)],{type:'application/json'}))
+  a.download='keep-plan.json'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+</script>

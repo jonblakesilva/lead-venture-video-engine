@@ -16,6 +16,10 @@
 
 Creators should spend more time teaching and less time moving text around a timeline. This project provides a code-driven starting point for educational shorts, software demos, sales content and branded explainers.
 
+## Remove mistakes from a short
+
+[Review takes and render a clean edit](docs/TAKE_REVIEW.md) with a local word timeline. Select the words to remove, preview the edit and save a plan. The renderer cuts the video and audio together, updates the captions and can export a smaller mobile MP4. An optional offline model flags paraphrased takes. Every deletion requires a reviewed plan.
+
 ## Caption a short recording
 
 Use Python 3.11+, Pillow, DejaVu Sans Bold, FFmpeg with libass and libx264, and ffprobe. Work inside the ignored out/ folder. Start with an edited MP4 and a reviewed word transcript from scripts/transcribe.py. Every word needs text, start and end in seconds on the edited timeline. Keep timestamps ordered and non-overlapping. Example input

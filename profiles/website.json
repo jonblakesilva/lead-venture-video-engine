@@ -1,0 +1,18 @@
+{
+  "id": "the-lead-venture",
+  "name": "The Lead Venture",
+  "verified": false,
+  "colors": {
+    "background": "#1A1D27",
+    "foreground": "#FFFFFF",
+    "accent": "#FB923C",
+    "muted": "#D1D5DB"
+  },
+  "fonts": {
+    "heading": "Bricolage Grotesque",
+    "body": "Inter"
+  },
+  "logo": null,
+  "notes": "Website-derived dark theme. Supply your local TLV PNG using --mark. The FFmpeg caption renderer uses DejaVu Sans Bold.",
+  "source": "https://theleadventure.com/"
+}

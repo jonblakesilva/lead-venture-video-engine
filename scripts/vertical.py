@@ -109,7 +109,7 @@ def layout(text):
     return rows, size
 
 
-def subtitles(scenes, brand, duration):
+def subtitles(scenes, brand, duration, marked=False):
     bg = brand['colors']['background']
     accent = color(readable(bg,brand['colors']['accent']))
     ink = color(readable(bg,brand['colors']['foreground']))
@@ -130,9 +130,12 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text"""]
         lines.append(f'Dialogue: {layer},{stamp(a)},{stamp(b)},Main,,0,0,0,,{content}')
     def panel(a,b,x,y,w,h,fill):
         event(a,b,rf'{{\pos({x},{y})\p1}}'+fill+f'm 0 0 l {w} 0 {w} {h} 0 {h}')
+    offset = 126 if marked else 0
+    if marked:
+        panel(0,duration,143,175,126,76,color('#ffffff'))
     width = 56+len(label)*27
-    panel(0,duration,80+width//2,175,width,76,color(bg))
-    event(0,duration,rf'{{\pos({80+width//2},175)\fs36\fsp2}}'+accent+label,1)
+    panel(0,duration,80+offset+width//2,175,width,76,color(bg))
+    event(0,duration,rf'{{\pos({80+offset+width//2},175)\fs36\fsp2}}'+accent+label,1)
     for scene in scenes:
         a,b = scene['start'], scene['end']
         rows,size = layout(scene['text'])
@@ -157,13 +160,13 @@ def probe(video):
                                                '-show_format','-of','json',video]))
 
 
-def render(video, transcript, folder, brand, track=False):
+def render(video, transcript, folder, brand, track=False, mark=None):
     video = video.resolve(strict=True)
     source = probe(video)
     stream = next(s for s in source['streams'] if s['codec_type']=='video')
     duration = float(stream.get('duration') or source['format']['duration'])
     scenes = captions(transcript['words'], duration)
-    ass = subtitles(scenes,brand,duration)
+    ass = subtitles(scenes,brand,duration,mark is not None)
     folder.mkdir(parents=True)
     (folder/'captions.ass').write_text(ass)
     (folder/'captions.srt').write_text(''.join(
@@ -190,10 +193,22 @@ def render(video, transcript, folder, brand, track=False):
             filters.append('sendcmd=f=focus.txt')
     filters += [crop,'setsar=1','fps=30','eq=contrast=1.025:saturation=1.045','ass=captions.ass']
     (folder/'timeline.json').write_text(json.dumps(dict(scenes=scenes,focusTrack=focus),indent=2))
-    subprocess.run(['ffmpeg','-nostdin','-loglevel','error','-i',video,'-map','0:v:0','-map','0:a:0?',
-                    '-map_metadata','-1','-vf',','.join(filters),'-af','highpass=f=85',
-                    '-c:v','libx264','-threads','5','-preset','veryfast','-crf','18','-pix_fmt','yuv420p',
-                    '-c:a','aac','-b:a','192k','-movflags','+faststart','short.mp4'],cwd=folder,check=True)
+    cmd = ['ffmpeg','-nostdin','-loglevel','error','-i',video]
+    if mark:
+        from PIL import Image
+        with Image.open(mark) as image:
+            if image.format!='PNG' or image.width>4096 or image.height>4096:
+                raise ValueError('Use a PNG mark up to 4096 pixels per side')
+            image.thumbnail((108,62))
+            image.convert('RGBA').save(folder/'mark.png')
+        graph = '[0:v]'+','.join(filters)+'[base];[base][1:v]overlay=143-w/2:175-h/2[v]'
+        cmd += ['-i','mark.png','-filter_complex',graph,'-map','[v]']
+    else:
+        cmd += ['-map','0:v:0','-vf',','.join(filters)]
+    cmd += ['-map','0:a:0?', '-map_metadata','-1','-af','highpass=f=85',
+            '-c:v','libx264','-threads','5','-preset','veryfast','-crf','18','-pix_fmt','yuv420p',
+            '-c:a','aac','-b:a','192k','-movflags','+faststart','short.mp4']
+    subprocess.run(cmd,cwd=folder,check=True)
     output = probe(folder/'short.mp4')
     picture = next(s for s in output['streams'] if s['codec_type']=='video')
     audio = lambda meta: any(s['codec_type']=='audio' for s in meta['streams'])
@@ -211,5 +226,6 @@ if __name__=='__main__':
     p.add_argument('folder',type=Path)
     p.add_argument('--brand',type=Path,default=Path('profiles/lead-venture.example.json'))
     p.add_argument('--track',action='store_true')
+    p.add_argument('--mark',type=Path)
     a = p.parse_args()
-    render(a.video,json.loads(a.transcript.read_text()),a.folder,json.loads(a.brand.read_text()),a.track)
+    render(a.video,json.loads(a.transcript.read_text()),a.folder,json.loads(a.brand.read_text()),a.track,a.mark)
