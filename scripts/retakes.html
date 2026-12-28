@@ -24,14 +24,44 @@ h1{margin:0;font-size:28px}
 @media(max-width:680px){main{display:block}video{max-height:36vh}}
 </style>
 <header>THE LEAD VENTURE <label>Load original video<input id="file" type="file" accept="video/*" hidden></label></header>
-<main><div><video controls playsinline></video><nav><button id="play" disabled>Preview edit</button><button id="reset">Restore all</button></nav>
+<main><div><video controls playsinline></video><nav><button id="play" disabled>Preview edit</button><button id="reset">Restore cuts</button></nav>
 <p>Preview skips removed words and trims long gaps around them. Check every join before exporting.</p><output></output></div>
 <section><h1>Review takes</h1><p>Click words to remove or restore them. Suggestions never change the edit automatically.</p>
+<label style="display:block;margin-bottom:12px"><input type="checkbox" id="correct"> Edit caption text instead of cutting</label>
+<dialog><form><strong>Correct caption</strong><p>Timing and recorded audio stay unchanged.</p>
+<input required maxlength="120" id="replacement" aria-label="Replacement text"><button id="apply" style="background:#1a1d27">Apply</button>
+<button type="button" id="cancel">Cancel</button></form></dialog>
 <div id="words"></div><nav><button id="save" disabled>Approve &amp; save plan</button></nav>
 <h2>Review suggestions</h2><div id="flags"></div></section></main>
 <script>
 const data=REVIEW_DATA, $=s=>document.querySelector(s),v=$('video'),words=data.words
-const removed=new Set()
+const removed=new Set(), fixes=new Map()
+let editing=-1
+function correct(i){
+  editing=i
+  v.pause()
+  $('#replacement').value=buttons[i].textContent
+  $('#replacement').setCustomValidity('')
+  $('dialog').showModal()
+  $('#replacement').select()
+}
+$('#cancel').onclick=()=>$('dialog').close()
+$('#replacement').oninput=()=>$('#replacement').setCustomValidity('')
+$('form').onsubmit=e=>{
+  e.preventDefault()
+  const text=$('#replacement').value.trim()
+  if(!text||/[{}<>\\]/.test(text)){
+    $('#replacement').setCustomValidity('Enter plain caption text.')
+    $('#replacement').reportValidity()
+    return
+  }
+  const original=words[editing]
+  if(text===original.text)fixes.delete(editing)
+  else fixes.set(editing,{index:editing,start:original.start,original:original.text,text})
+  buttons[editing].textContent=text
+  $('dialog').close()
+  refresh()
+}
 let preview=false, keep=[], checked=false
 function refresh(){
   preview=false
@@ -68,6 +98,7 @@ const buttons=words.map((word,i)=>{
   b.setAttribute('aria-pressed','false')
   b.onclick=()=>{
     v.pause()
+    if($("#correct").checked){correct(i);return}
     if(removed.has(i))removed.delete(i);else removed.add(i)
     b.setAttribute('aria-pressed',removed.has(i))
     refresh()
@@ -87,6 +118,12 @@ for(const flag of data.flags){
     button.textContent='Listen '+t.toFixed(2)+'s'
     button.onclick=()=>{if(v.src){preview=false;v.currentTime=Math.max(0,t-.45);v.play()}}
     row.append(button)
+  }
+  if(flag.index!==undefined){
+    const edit=document.createElement('button')
+    edit.textContent='Correct'
+    edit.onclick=()=>correct(flag.index)
+    row.append(edit)
   }
   $('#flags').append(row)
 }
@@ -123,7 +160,7 @@ tick()
 $('#save').onclick=()=>{
   if(!checked)return
   const a=document.createElement('a')
-  a.href=URL.createObjectURL(new Blob([JSON.stringify({approved:true,keep},null,2)],{type:'application/json'}))
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({approved:true,keep,corrections:[...fixes.values()]},null,2)],{type:'application/json'}))
   a.download='keep-plan.json'
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),5000)

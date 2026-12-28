@@ -10,7 +10,15 @@ from vertical import captions, probe, render
 def timeline(plan, transcript, duration):
     if plan.get('approved') is not True:
         raise ValueError('Review retained ranges before rendering')
-    words = transcript['words']
+    words = [dict(w) for w in transcript['words']]
+    for fix in plan.get('corrections',[]):
+        index = fix['index']
+        if type(index)!=int or not 0<=index<len(words):
+            raise ValueError('Unknown caption index')
+        word = words[index]
+        if word['text']!=fix['original'] or word['start']!=fix['start']:
+            raise ValueError('Caption correction belongs to a different transcript')
+        word['text'] = fix['text']
     captions(words, duration)
     ranges = plan['keep']
     if not ranges or len(ranges)>100:

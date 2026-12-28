@@ -16,6 +16,19 @@
 
 Creators should spend more time teaching and less time moving text around a timeline. This project provides a code-driven starting point for educational shorts, software demos, sales content and branded explainers.
 
+## Automatic transcription and camera direction
+
+Install requirements.txt and run the CPU transcription locally. The first run may download the model. For offline use, point --model at a complete local model directory and add --offline.
+
+```sh
+python scripts/transcribe.py out/input.mp4 out/words.json --model base.en
+python scripts/retakes.py out/words.json out/takes
+```
+
+Open out/takes/review.html and load the recording. Use **Correct** to fix uncertain text or switch on caption editing to correct any word. Preview the changes and export the plan. Pass the original JSON and the exported plan to cleanup.py. Text corrections preserve timing and do not modify spoken audio. Check timestamps before removing words. Low confidence, overlaps and merged timestamps appear as suggestions. Try --no-vad if quiet speech is missed.
+
+For synchronized camera recordings or three framing options for a single recording, see [camera direction](docs/DIRECTOR.md). The planner uses isolated microphone activity to suggest switches. Preview before approving a render.
+
 ## Remove mistakes from a short
 
 [Review takes and render a clean edit](docs/TAKE_REVIEW.md) with a local word timeline. Select the words to remove, preview the edit and save a plan. The renderer cuts the video and audio together, updates the captions and can export a smaller mobile MP4. An optional offline model flags paraphrased takes. Every deletion requires a reviewed plan.
@@ -109,7 +122,7 @@ flowchart LR
  E --> F[Human review]
 ```
 
-The transcript and edit planning stages are currently manual or agent-assisted, not automated.
+Local transcription and cut suggestions are available. Review timing, wording and proposed edits before approval.
 
 ## Brand system
 
@@ -119,7 +132,7 @@ The starter uses an editable provisional palette in src/brand.ts. Replace it wit
 
 - [x] Initial project documentation
 - [ ] Verify local rendering and add a rendered demo
-- [x] Word-level transcription script (untested)
+- [x] Local word-level transcription and correction review (two short recordings tested)
 - [ ] Caption alignment in rendered video
 - [x] Candidate silence edit decision list (untested)
 - [ ] Apply approved cuts
@@ -174,7 +187,7 @@ python scripts/clip_candidates.py transcript.json clip-plan.json --min 25 --max 
 python scripts/export_clips.py public/input.mp4 clip-plan.json out/clips
 ```
 
-Exports retain source aspect ratio; vertical reframing and automatic speaker tracking are planned. Re-transcribe clips before captioning. Candidate selection is heuristic and requires agent or human review.
+Clip exports retain source aspect ratio. Use the separate vertical renderer or camera director to reframe. Re-transcribe clips before captioning. Candidate selection is heuristic and requires agent or human review.
 
 See [AI compatibility](docs/AI_COMPATIBILITY.md) for Codex, Claude Code, Gemini CLI, Cursor and other agents. No model API is required for the local scripts.
 

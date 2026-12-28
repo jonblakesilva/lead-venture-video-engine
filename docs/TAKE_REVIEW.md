@@ -45,3 +45,9 @@ RETAKE_MODEL=out/minilm npm test
 ```
 
 The optional test checks a paraphrased estimate request against an unrelated sentence. This is a smoke test, not a measured accuracy rate. The two private recordings used manually reviewed timings and human-selected cuts. Their repetition and filler flags came from word rules.
+
+## Speech recognition checks
+
+The optional CPU transcription workflow was exercised offline on two private clips with [faster-whisper-base.en](https://huggingface.co/Systran/faster-whisper-base.en/tree/3d3d5dee26484f91867d81cb899cfcf72b96be6c), listed as MIT by its publisher. The tested decoder pair is faster-whisper 1.2.1 and PyAV 16.1.0. PyAV 19 rejected the metadata_errors argument. DejaVu Sans Bold and FFmpeg remain required for burned-in captions.
+
+Word probabilities below 0.65 trigger review. Confidence is not an accuracy guarantee. Speech recognition misheard a business term, inserted an extra word and sometimes omitted fillers. The caption editor stores corrections by index, original spelling and timestamp. A stale correction fails validation. Text changes cannot repair a poorly timed splice. Review the cut against the audio.

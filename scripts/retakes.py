@@ -84,8 +84,15 @@ if __name__=='__main__':
     p.add_argument('folder',type=Path)
     p.add_argument('--model',type=Path)
     a = p.parse_args()
-    words = json.loads(a.transcript.read_text())['words']
-    report = dict(approved=False,words=words,flags=sorted(flags(words,a.model),key=lambda x:x['start']))
+    transcript = json.loads(a.transcript.read_text())
+    words = transcript['words']
+    suggestions = list(flags(words,a.model))
+    for issue in transcript.get('review',[]):
+        index = issue['index']
+        word = words[index]
+        suggestions.append(dict(start=word['start'],end=word['end'],reason=issue['reason'],
+                                excerpt=word['text'],index=index))
+    report = dict(approved=False,words=words,flags=sorted(suggestions,key=lambda x:x['start']))
     a.folder.mkdir(parents=True)
     (a.folder/'flags.json').write_text(json.dumps(report,indent=2))
     page = Path(__file__).with_name('retakes.html').read_text()

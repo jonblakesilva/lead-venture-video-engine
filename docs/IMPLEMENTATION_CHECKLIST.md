@@ -18,10 +18,12 @@ Status: [x] code committed, not necessarily tested; [ ] pending.
 - [ ] Validate a live creator feed with permission
 - [x] Per-style approved visual edits and performance snapshots
 - [x] Historical metrics comparisons by creator and post ID
-- [ ] Automatic independent editorial direction
+- [x] Three transcript-driven framing plans with independent review
+- [ ] Automatic narrative selection and supporting visuals
 - [x] Local review dashboard and timeline
 - [x] Dashboard letter deck editing, approval and render controls
-- [ ] Automatic speaker tracking and multicamera
+- [x] Isolated microphone voice activity and synchronized camera switching (staged validation)
+- [ ] Real multi-speaker session validation and speaker identification from mixed audio
 - [x] Optional offline semantic retake suggestions and word-level mistake review
 - [x] Reviewed cuts with retimed captions, short audio fades, logo overlay and mobile playback export
 - [ ] Evaluate retake precision on a broader labeled set
@@ -32,4 +34,4 @@ Status: [x] code committed, not necessarily tested; [ ] pending.
 - [ ] Full integration testing, real renders and README previews
 - [ ] White label edition after core release
 
-See [local verification limits](RENDERERS.md#verification-limits). Face tracking and synchronized manual switches are available. See [take review](TAKE_REVIEW.md) for word rules and optional semantic comparison. Kinetic captions and letter contrast checks are implemented. The vertical renderer was tested with two private recordings and manually timed transcripts. Automated transcription and multi-speaker validation remain open.
+See [local verification limits](RENDERERS.md#verification-limits). Face tracking and synchronized manual switches are available. See [take review](TAKE_REVIEW.md) for word rules and optional semantic comparison. Kinetic captions and letter contrast checks are implemented. The vertical renderer was tested with two private recordings and manually timed transcripts. Offline transcription was exercised on both clips. Real multi-speaker validation remains open.
