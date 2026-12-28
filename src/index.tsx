@@ -1,3 +1,5 @@
+import {Scene} from './scenes';
+import {catalog} from './catalog';
 import React from 'react';
 import {AbsoluteFill, Composition, registerRoot, useCurrentFrame, useVideoConfig, interpolate, spring, Sequence, OffthreadVideo, staticFile} from 'remotion';
 import {brand} from './brand';
@@ -7,4 +9,4 @@ const Metric=()=>{const f=useCurrentFrame();return <Card title="MAKE EVERY VIDEO
 const List=()=>{const f=useCurrentFrame();return <Card title="THE WORKFLOW">{['Record your message','Show the key idea','Render and review'].map((x,i)=><div key={x} style={{fontSize:52,marginBottom:40,opacity:interpolate(f,[i*15,i*15+12],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'})}}><span style={{color:brand.accent}}>{i+1}.</span> {x}</div>)}</Card>};
 const CTA=()=> <Card title="READY TO CREATE?"><div style={{fontSize:85,fontWeight:900}}>Tell a better story.</div><div style={{fontSize:45,marginTop:40}}>One scene at a time.</div></Card>;
 const Demo:React.FC<Props>=({video})=><AbsoluteFill style={{background:brand.background,color:brand.foreground,fontFamily:brand.font,padding:64}}><div style={{fontSize:36,letterSpacing:4,color:brand.accent,marginBottom:60}}>{brand.name.toUpperCase()}</div><div style={{position:'relative',height:900}}><Sequence durationInFrames={120}><Metric/></Sequence><Sequence from={120} durationInFrames={120}><List/></Sequence><Sequence from={240} durationInFrames={120}><CTA/></Sequence></div><div style={{height:620,borderRadius:36,overflow:'hidden',background:'#202d40',display:'flex',alignItems:'center',justifyContent:'center',fontSize:48}}>{video?<OffthreadVideo src={staticFile(video)} style={{width:'100%',height:'100%',objectFit:'cover'}}/>:'YOUR FOOTAGE HERE'}</div></AbsoluteFill>;
-registerRoot(()=> <Composition id="Demo" component={Demo} durationInFrames={360} fps={30} width={1080} height={1920} defaultProps={{video:''}}/>);
+registerRoot(()=> <><Composition id="Demo" component={Demo} durationInFrames={360} fps={30} width={1080} height={1920} defaultProps={{video:''}}/>{catalog.filter(s=>s.status!=='planned').map(s=><Composition key={s.id} id={'Scene-'+s.id} component={Scene} durationInFrames={120} fps={30} width={1080} height={1920} defaultProps={{title:s.name,layout:s.layout,items:['Example point one','Example point two'],values:[30,70],metric:40}}/>)}</>);
