@@ -6,7 +6,9 @@
     "background": "#1A1D27",
     "foreground": "#FFFFFF",
     "accent": "#FB923C",
-    "muted": "#D1D5DB"
+    "muted": "#D1D5DB",
+    "paper": "#F8F9FA",
+    "onPaper": "#0F1E4A"
   },
   "fonts": {
     "heading": "Bricolage Grotesque",

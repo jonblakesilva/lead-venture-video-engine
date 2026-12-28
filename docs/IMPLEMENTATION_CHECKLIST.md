@@ -19,7 +19,9 @@ Status: [x] code committed, not necessarily tested; [ ] pending.
 - [x] Per-style approved visual edits and performance snapshots
 - [x] Historical metrics comparisons by creator and post ID
 - [x] Three transcript-driven framing plans with independent review
-- [ ] Automatic narrative selection and supporting visuals
+- [x] Transcript-linked Q&A selection and carousel drafts with source timestamps
+- [x] Tag-based local B-roll selection, animated cards and browser cue review
+- [ ] Broader narrative formats, automatic face clearance and visual relevance testing
 - [x] Local review dashboard and timeline
 - [x] Dashboard letter deck editing, approval and render controls
 - [x] Isolated microphone voice activity and synchronized camera switching (staged validation)

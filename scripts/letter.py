@@ -14,10 +14,10 @@ def readable(bg, ink):
 
 def letter(im, brand, slide, index, count, fit, font):
     colors = brand['colors']
-    dark, mint = colors['background'], colors['accent']
-    bg = mint if index == count-1 else '#fff9e9' if index % 2 else dark
+    dark, accent = colors['background'], colors['accent']
+    bg = accent if index == count-1 else colors.get('paper','#fff9e9') if index % 2 else dark
     ink = readable(bg, colors['foreground'] if bg == dark else dark)
-    highlight = readable(bg, mint if bg == dark else '#00644b')
+    highlight = readable(bg, accent if bg == dark else colors.get('onPaper',dark))
     draw = ImageDraw.Draw(im)
     draw.rectangle((0,0,1080,1350), fill=bg)
     def block(text, y, height, size, color, width=900):

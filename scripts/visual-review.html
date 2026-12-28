@@ -1,0 +1,89 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visual review · The Lead Venture</title>
+<style>
+*{box-sizing:border-box}
+body{font:16px/1.5 system-ui;background:#171920;color:#f8fafc;width:min(95%,1120px);margin:4vh auto}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #3e424f;padding-bottom:16px;letter-spacing:2px}
+main{display:grid;grid-template-columns:2fr 3fr;gap:4vw;margin:24px auto}
+video{width:100%;max-height:78vh;background:#101118;border-radius:16px}
+aside{position:sticky;top:8px;align-self:start}
+button,input{font:inherit;color:inherit;background:#303543;border:1px solid #4b5262;border-radius:6px;padding:8px}
+button{cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+#save,button:hover:not(:disabled){background:#fb923c;color:#171920;font-weight:700}
+small,time,output{color:#fb923c}
+h1{font-size:30px;margin:0}
+p,label{color:#c5c9d2}
+article{border:1px solid #3e424f;border-radius:12px;margin-bottom:12px;padding:16px;background:#21242f}
+article.current{border-color:#fb923c}
+input[type=number]{width:90px}
+input[type=checkbox]{accent-color:#fb923c}
+#rail{position:relative;background:#3e424f;height:22px;border-radius:5px;margin:12px 0}
+#rail span{position:absolute;background:#fb923c;top:3px;bottom:3px;border-radius:3px}
+#head{position:absolute;height:30px;top:-4px;background:white;width:2px}
+@media(max-width:700px){main{display:block}aside{background:#171920;padding-bottom:6px}video{max-height:36vh}article{padding:10px}h1{font-size:23px}}
+</style>
+<header><strong>THE LEAD VENTURE</strong><small>VISUAL REVIEW</small></header>
+<main><aside><video controls playsinline src="LOCAL_VIDEO"></video><div id="rail"><i id="head"></i></div><time></time></aside>
+<section><h1>Supporting visuals</h1><p>Play each cue against the spoken line. Timing edits update the orange timeline. Render a new preview to see the changes in the video.</p>
+<div id="cards"></div><footer><output></output><button id="save">Approve and save plan</button></footer></section></main>
+<script>
+const plan=PLAN_DATA, $=s=>document.querySelector(s), video=$('video')
+const rows=plan.scenes.map((s,index)=>{
+  const article=document.createElement('article')
+  article.innerHTML='<nav><strong></strong><button>Play cue</button></nav><p></p><nav><label>In <input type="number" step=".001" min="0"></label><label>Out <input type="number" step=".001" min="0"></label><label><input type="checkbox" checked> Include</label></nav>'
+  article.querySelector('strong').textContent=(index+1)+' / '+(s.label||s.path)
+  article.querySelector('p').textContent='“'+s.evidence+'”'
+  const [a,b,enabled]=article.querySelectorAll('input')
+  a.value=s.start
+  b.value=s.end
+  article.querySelector('button').onclick=()=>{
+    video.currentTime=Math.max(0,a.valueAsNumber-.35)
+    video.play()
+  }
+  $('#cards').append(article)
+  const bar=document.createElement('span')
+  $('#rail').prepend(bar)
+  return {article,a,b,enabled,bar,s}
+})
+let selected=[]
+function update(){
+  selected=[]
+  let end=0,valid=true,changed=false
+  for(const {s,a,b,enabled,bar} of rows){
+    bar.hidden=!enabled.checked
+    if(!enabled.checked){changed=true;continue}
+    const start=a.valueAsNumber,stop=b.valueAsNumber
+    if(!(start>=end&&stop<=plan.duration+.001&&stop-start>=.5&&stop-start<=8))valid=false
+    if(start!==s.start||stop!==s.end)changed=true
+    bar.style.left=100*start/plan.duration+'%'
+    bar.style.width=100*(stop-start)/plan.duration+'%'
+    selected.push({...s,start,end:stop})
+    end=stop
+  }
+  $('#save').disabled=!valid||!selected.length
+  $('#save').textContent=changed?'Save revised draft':'Approve and save plan'
+  $('output').textContent=valid?selected.length+' cues':'Check overlaps and lengths (0.5–8s)'
+  return changed
+}
+$('#cards').oninput=update
+video.ontimeupdate=()=>{
+  const t=video.currentTime
+  $('time').textContent=t.toFixed(2)+'s / '+plan.duration.toFixed(2)+'s'
+  $('#head').style.left=100*t/plan.duration+'%'
+  for(const r of rows)r.article.classList.toggle('current',r.enabled.checked&&t>=+r.a.value&&t<+r.b.value)
+}
+$('#save').onclick=()=>{
+  const changed=update()
+  if($('#save').disabled)return
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({...plan,scenes:selected,approved:!changed},null,2)],{type:'application/json'}))
+  a.download=changed?'revised-visuals.json':'approved-visuals.json'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+update()
+</script>

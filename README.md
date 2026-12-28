@@ -16,6 +16,12 @@
 
 Creators should spend more time teaching and less time moving text around a timeline. This project provides a code-driven starting point for educational shorts, software demos, sales content and branded explainers.
 
+## Add supporting visuals and draft a carousel
+
+![Animated team, inspection and follow-up cards](docs/previews/visual-cards.gif)
+
+[Match approved local footage or motion cards to a transcript](docs/SUPPORT.md), review the timing in a browser and export a vertical MP4. The same edited transcript can produce a Q&A carousel draft with timestamped excerpts for every slide.
+
 ## Automatic transcription and camera direction
 
 Install requirements.txt and run the CPU transcription locally. The first run may download the model. For offline use, point --model at a complete local model directory and add --offline.
