@@ -12,11 +12,13 @@ Status: [x] code committed, not necessarily tested; [ ] pending.
 - [x] Initial audiogram, slow-zoom quote and bar infographic exports (untested)
 - [x] Face candidate extraction and background removal (untested)
 - [x] Mixed visual carousel layouts (untested)
-- [ ] Advanced kinetic text, speaker tracking and premium visual design QA
+- [x] Animated word highlights, caption balancing, local short review and subtitle export
+- [ ] Advanced kinetic text, active speaker tracking and broader visual design QA
 - [x] Authorized HTTPS metrics feed and local reference importer (mock HTTP tested)
 - [ ] Validate a live creator feed with permission
 - [x] Per-style approved visual edits and performance snapshots
-- [ ] Automatic independent editorial direction and historical metrics comparisons
+- [x] Historical metrics comparisons by creator and post ID
+- [ ] Automatic independent editorial direction
 - [x] Local review dashboard and timeline
 - [x] Dashboard letter deck editing, approval and render controls
 - [ ] Automatic speaker tracking and multicamera
@@ -28,4 +30,4 @@ Status: [x] code committed, not necessarily tested; [ ] pending.
 - [ ] Full integration testing, real renders and README previews
 - [ ] White label edition after core release
 
-See [local verification limits](RENDERERS.md#verification-limits). Face tracking and synchronized manual switches are available. Restart cues and near-duplicate detection are heuristics. Kinetic captions and letter contrast checks are implemented. End-to-end testing on authorized recordings and human audio review remain open.
+See [local verification limits](RENDERERS.md#verification-limits). Face tracking and synchronized manual switches are available. Restart cues and near-duplicate detection are heuristics. Kinetic captions and letter contrast checks are implemented. The vertical renderer was tested with two private recordings and manually timed transcripts. Automated transcription and multi-speaker validation remain open.

@@ -40,3 +40,7 @@ Effects include punch, pullback, pan, tilt, rock, rack, mono and expose. For sep
 ## Verification limits
 
 Local tests used authored cards, synthetic color clips and a test tone. Four slide effects rendered in the sample. All 32 CSS animations ran in a Chromium contact sheet. Remotion rendered expose and mono. The other six speaker effects, real faces, real speech, sync drift, audio listening quality, imported client footage and live feeds need further review. The interactive studio supports letter decks. Start scripts/studio.py with a plan and --font. It binds only to 127.0.0.1. Editing invalidates approval. Update the preview before rendering. A fresh output directory holds each revision and the terminal prints its location. Reopen a saved plan.json to resume. The single-user server is busy while rendering. Stop it with Ctrl+C. The standalone review.html remains read-only.
+
+### Vertical renderer follow-up
+
+The separate FFmpeg short workflow in the [README](../README.md#caption-a-short-recording) was checked with two private recordings, including a rotated source. Both were inspected visually and by listening to the rendered audio. This validates local caption rendering and one face-based crop, with manually prepared word timings. It does not establish automatic transcription quality, active-speaker accuracy or performance on multiple simultaneous faces.

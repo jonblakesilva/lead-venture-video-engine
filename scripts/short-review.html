@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lead Venture · Caption review</title>
+<style>
+*{box-sizing:border-box}
+body{background:#0e1625;color:white;font:16px/1.45 system-ui;margin:4vh auto;width:min(94%,1040px)}
+header,nav{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+header{border-bottom:1px solid #34445c;padding-bottom:20px;letter-spacing:2px}
+a,small,time{color:#35e0b0}
+nav{letter-spacing:0}
+main{display:grid;grid-template-columns:4fr 5fr;gap:4vw;margin:26px 0}
+video{width:100%;max-height:78vh;background:black;border-radius:12px}
+h1{font-size:30px;margin:6px 0}
+#rows{max-height:59vh;overflow:auto}
+button{display:grid;grid-template-columns:70px 1fr;text-align:left;background:#19273c;color:white;border:1px solid transparent;border-radius:9px;padding:15px;width:100%;margin-bottom:6px;cursor:pointer;font:inherit}
+button:hover,button[aria-current=true]{border-color:#35e0b0;background:#1b383f}
+p{color:#aab8cc}
+@media(max-width:660px){main{display:block}video{max-height:45vh}#rows{max-height:32vh}}
+</style>
+<header><strong>LEAD VENTURE</strong><nav><a href="captions.srt" download>Subtitles</a><a href="short.mp4" download>Save MP4</a></nav></header>
+<main><video src="short.mp4" controls playsinline></video>
+<section><small>LOCAL REVIEW</small><h1>Caption timeline</h1>
+<p>Select a phrase to replay it in context.</p><div id="rows"></div></section></main>
+<script>
+const scenes=SCENE_DATA, video=document.querySelector('video'), rows=document.querySelector('#rows')
+let current=-1
+for(const scene of scenes){
+  const b=document.createElement('button'),t=document.createElement('time')
+  t.textContent=scene.start.toFixed(2)+'s'
+  b.append(t,document.createTextNode(scene.text))
+  b.onclick=()=>{video.currentTime=scene.start; video.play()}
+  rows.append(b)
+}
+video.ontimeupdate=()=>{
+  const n=scenes.findIndex(s=>video.currentTime>=s.start&&video.currentTime<s.end)
+  if(n===current)return
+  if(current>=0)rows.children[current].removeAttribute('aria-current')
+  current=n
+  if(n>=0){
+    const b=rows.children[n]
+    b.setAttribute('aria-current','true')
+    if(b.offsetTop-rows.offsetTop<rows.scrollTop||b.offsetTop-rows.offsetTop+b.offsetHeight>rows.scrollTop+rows.clientHeight)
+      rows.scrollTop=b.offsetTop-rows.offsetTop
+  }
+}
+</script>

@@ -16,6 +16,32 @@
 
 Creators should spend more time teaching and less time moving text around a timeline. This project provides a code-driven starting point for educational shorts, software demos, sales content and branded explainers.
 
+## Caption a short recording
+
+Use Python 3.11+, Pillow, DejaVu Sans Bold, FFmpeg with libass and libx264, and ffprobe. Work inside the ignored out/ folder. Start with an edited MP4 and a reviewed word transcript from scripts/transcribe.py. Every word needs text, start and end in seconds on the edited timeline. Keep timestamps ordered and non-overlapping. Example input
+
+```json
+{"words":[{"text":"Start","start":0,"end":0.35},{"text":"here.","start":0.35,"end":0.8}]}
+```
+
+```sh
+python scripts/vertical.py out/input.mp4 out/words.json out/review
+```
+
+Open out/review/review.html locally. Click a caption to seek and play. The folder includes the 1080×1920 MP4, plain SRT, styled ASS and JSON timeline. Use a fresh folder for each pass. The command keeps the whole recording, applies a mild contrast and saturation adjustment and filters low frequencies below 85 Hz. Inspect the result before sharing. Subtitle timing depends on the input transcript. Use Latin text supported by DejaVu Sans. The renderer rejects markup and text that cannot fit.
+
+The default crop centers the frame. Add --track with opencv-python-headless installed to follow the largest face horizontally when there is excess width. Native 9:16 footage already fills the frame. Vertical crop alignment remains centered. The tracker cannot distinguish voices. Use --brand for a profile with a short name and hex background, foreground and accent colors.
+
+The local review workflow was exercised on a rotated phone clip and a native vertical DJI clip. Test timestamps were manually prepared, with word timing estimated inside longer phrases. No recordings or transcripts are bundled. Automated tests render a synthetic fixture and check for captions and an audio stream.
+
+## Compare performance snapshots
+
+```sh
+python scripts/compare_metrics.py out/earlier/references.json out/later/references.json > out/changes.json
+```
+
+Supply authorized snapshots in chronological order. The command matches creator and post ID, reports view, like and comment changes, and flags new or missing posts and declining counters. Engagement change is the difference in cumulative (likes + comments) / views, in percentage points. Both snapshots must have positive views, comparable set to true, and no decreasing counts. The report does not establish what caused a change.
+
 ## Local studio preview
 
 ![Four original estimate follow-up slides](docs/previews/estimate.jpg)
