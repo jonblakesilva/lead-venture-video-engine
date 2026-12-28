@@ -1,0 +1,26 @@
+{
+  "id": "educational-split-screen",
+  "description": "Approximate reference-inspired educational style",
+  "layout": {
+    "graphics": "top",
+    "speaker": "bottom",
+    "captions": "between"
+  },
+  "palette": {
+    "background": "#F0F2F3",
+    "ink": "#161B22",
+    "highlight": "#FFDF40",
+    "positive": "#65E6A0"
+  },
+  "typography": {
+    "heading": "Montserrat ExtraBold",
+    "secondary": "Georgia Bold Italic"
+  },
+  "motion": [
+    "staggered cards",
+    "number reveal",
+    "highlight",
+    "full screen attention reset"
+  ],
+  "verified": false
+}
