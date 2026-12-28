@@ -118,3 +118,7 @@ python scripts/export_clips.py public/input.mp4 clip-plan.json out/clips
 Exports retain source aspect ratio; vertical reframing and automatic speaker tracking are planned. Re-transcribe clips before captioning. Candidate selection is heuristic and requires agent or human review.
 
 See [AI compatibility](docs/AI_COMPATIBILITY.md) for Codex, Claude Code, Gemini CLI, Cursor and other agents. No model API is required for the local scripts.
+
+## Branded footage renderer (experimental)
+
+The `Short` composition connects footage, word timestamps, configurable branding, manual crop focus and timed graphics. See [render instructions](docs/SHORT_RENDER.md). A clipping unit test is included; CI results and actual footage renders must be verified.
