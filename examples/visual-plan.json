@@ -1,0 +1,21 @@
+{
+  "brand": "lead-venture",
+  "style": "educational-split-screen",
+  "scenes": [
+    {
+      "start": 0,
+      "end": 4,
+      "transcriptEvidence": "Example narration only",
+      "visual": "metric",
+      "asset": null
+    },
+    {
+      "start": 4,
+      "end": 8,
+      "transcriptEvidence": "Example narration only",
+      "visual": "list",
+      "asset": null
+    }
+  ],
+  "reviewRequired": true
+}
