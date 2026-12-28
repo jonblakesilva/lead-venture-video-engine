@@ -8,7 +8,9 @@ Status: [x] code committed, not necessarily tested; [ ] pending.
 - [x] Batch rendering, cost ledger, project snapshots
 - [x] Asset manifest checks and native image guidance
 - [x] Quote PNG export, four sizes and six photo-aware layouts (untested)
-- [ ] Carousel, audiogram, animated quote and infographic exports
+- [x] Carousel PNG export and offline outlier scoring (untested)
+- [ ] Audiogram, animated quote and infographic exports
+- [ ] Live authorized creator research and reference importer
 - [ ] Independent creative edits and performance tracking
 - [ ] Local dashboard and timeline
 - [ ] Automatic speaker tracking and multicamera
