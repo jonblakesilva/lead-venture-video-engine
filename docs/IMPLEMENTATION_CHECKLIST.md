@@ -9,7 +9,10 @@ Status: [x] code committed, not necessarily tested; [ ] pending.
 - [x] Asset manifest checks and native image guidance
 - [x] Quote PNG export, four sizes and six photo-aware layouts (untested)
 - [x] Carousel PNG export and offline outlier scoring (untested)
-- [ ] Audiogram, animated quote and infographic exports
+- [x] Initial audiogram, slow-zoom quote and bar infographic exports (untested)
+- [x] Face candidate extraction and background removal (untested)
+- [x] Mixed visual carousel layouts (untested)
+- [ ] Advanced kinetic text, speaker tracking and premium visual design QA
 - [ ] Live authorized creator research and reference importer
 - [ ] Independent creative edits and performance tracking
 - [ ] Local dashboard and timeline
