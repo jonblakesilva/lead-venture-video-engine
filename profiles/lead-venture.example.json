@@ -1,0 +1,18 @@
+{
+  "id": "lead-venture",
+  "name": "Lead Venture",
+  "verified": false,
+  "colors": {
+    "background": "#101827",
+    "foreground": "#ffffff",
+    "accent": "#35e0b0",
+    "muted": "#aab8cc"
+  },
+  "fonts": {
+    "heading": "Arial",
+    "body": "Arial"
+  },
+  "logo": null,
+  "cta": "Tell a better story.",
+  "notes": "Provisional palette; replace with approved brand assets."
+}
