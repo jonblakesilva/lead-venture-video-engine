@@ -9,6 +9,11 @@ for item in json.loads(Path(a.inputs).read_text()):
  for style in styles[:a.count]:
   props=copy.deepcopy(item['props']);props['style']=style
   props['layout']='split' if style=='educational' and props.get('visuals') else 'full'
+  edit=item.get('edits',{}).get(style)
+  if edit is not None:
+   if edit.get('approved') is not True or set(edit)-{'approved','visuals','layout','angles','focusTrack','focusX'}:
+    raise ValueError('Review each visual edit and keep transcript and source unchanged')
+   props.update({k:v for k,v in edit.items() if k!='approved'})
   jobs.append({'name':name+'-'+style,'composition':'Short','props':props})
 if len({j['name'] for j in jobs})!=len(jobs):raise ValueError('Duplicate job names')
 out=Path(a.output);out.mkdir(parents=True,exist_ok=True)

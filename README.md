@@ -16,9 +16,30 @@
 
 Creators should spend more time teaching and less time moving text around a timeline. This project provides a code-driven starting point for educational shorts, software demos, sales content and branded explainers.
 
+## Local studio preview
+
+![Four original estimate follow-up slides](docs/previews/estimate.jpg)
+
+[Download the 12-second MP4](docs/previews/estimate.mp4) · [Animated GIF](docs/previews/estimate.gif) · [Local dashboard screenshot](docs/previews/dashboard.jpg) · [Editing and import guide](docs/RENDERERS.md)
+
+Turn an approved carousel into PNGs, a silent 1080×1350 film, a local review timeline and JSON drafts for a post, email and chapters. The sample teaches a contractor how to follow up on an estimate. It uses the provisional Lead Venture palette.
+
+With Node 22.19+, Python 3.11+, FFmpeg, Chromium and DejaVu Sans Bold installed on Linux, run from the repository root
+
+```sh
+npm ci
+python -m pip install 'Pillow>=10,<13'
+export HYPERFRAMES_BROWSER_PATH=/usr/bin/chromium
+python scripts/deck.py examples/estimate.json out/estimate --font /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf --render
+python scripts/check_deck.py out/estimate
+npm test
+```
+
+Open `out/estimate/review.html` and select the generated film to review it. No API key required. See the [implementation checklist](docs/IMPLEMENTATION_CHECKLIST.md) for remaining release work.
+
 ## Quick start
 
-Install Node.js 22 or later, then run:
+Install Node.js 22.19 or later, then run:
 
 ```sh
 git clone https://github.com/jonblakesilva/lead-venture-video-engine.git
@@ -67,7 +88,7 @@ The starter uses an editable provisional palette in src/brand.ts. Replace it wit
 - [x] 40 scene concepts and shared preview layouts
 - [ ] 40 distinct production-ready animations
 - [ ] Brand profiles and visual quality checks
-- [ ] HyperFrames integration evaluation
+- [x] HyperFrames carousel adapter
 
 ## Inspiration and dependencies
 
@@ -133,7 +154,7 @@ Use [Antigravity's native Nano Banana image subagent](https://antigravity.google
 
 ## Build-first roadmap
 
-See [implementation phases](docs/BUILD_PLAN.md). New experimental utilities: project history snapshots (`scripts/project_history.py`), user-supplied cost ledger (`scripts/cost_report.py`), asset manifest checks (`scripts/validate_assets.py`), and agent skills for content repurposing and asset direction. These are not yet tested. Dashboard, speaker tracking, HyperFrames and distinct premium animations remain pending.
+See [implementation phases](docs/BUILD_PLAN.md). New experimental utilities: project history snapshots (`scripts/project_history.py`), user-supplied cost ledger (`scripts/cost_report.py`), asset manifest checks (`scripts/validate_assets.py`), and agent skills for content repurposing and asset direction. These are not yet tested. See the local studio guide for dashboard, tracking and animation coverage.
 
 ## Future white-label edition
 
@@ -149,15 +170,15 @@ Generate one to three visual variations per approved clip. Ten clips can produce
 
 ## Quote Card Multiplier
 
-Create up to three branded SVG quote cards per approved transcript quote. Ten approved quotes can yield thirty cards. See [quote card workflow](docs/QUOTE_CARDS.md) and [implementation checklist](docs/IMPLEMENTATION_CHECKLIST.md). SVG generator is untested; PNG and photo layouts remain pending. Never invent attributed quotes.
+Create up to three branded SVG quote cards per approved transcript quote. Ten approved quotes can yield thirty cards. See [quote card workflow](docs/QUOTE_CARDS.md) and [implementation checklist](docs/IMPLEMENTATION_CHECKLIST.md). SVG generator is untested; Text-only PNG layouts have smoke coverage. Never invent attributed quotes.
 
 ## Photo-aware Media Studio
 
-Six quote card layouts with optional approved speaker photos and four output sizes. PNG rendering via Pillow; see [Media Multiplier](docs/MEDIA_MULTIPLIER.md). Local font required. Untested. Planned: carousels, audiograms, animated quotes, infographics and newsletter graphics.
+Six quote card layouts with optional approved speaker photos and four output sizes. PNG rendering via Pillow; see [Media Multiplier](docs/MEDIA_MULTIPLIER.md). Local font required. Portrait text layouts have smoke coverage.
 
 ## Carousel Studio and Content Intelligence
 
-Six original carousel presets, optional approved photos, PNG slides, and offline outlier scoring from authorized metrics. See [Carousel Studio](docs/CAROUSEL_STUDIO.md) and [static audit](docs/AUDIT.md). Inspired by Top Carousels research and Frank Kern audience-first education. No live creator connector or verified renders yet.
+Six original carousel presets, optional approved photos, PNG slides, and offline outlier scoring from authorized metrics. See [Carousel Studio](docs/CAROUSEL_STUDIO.md) and [static audit](docs/AUDIT.md). Inspired by Top Carousels research and Frank Kern audience-first education. See the local studio guide for authorized metrics feeds and rendered samples.
 
 ## Rich Media Studio
 

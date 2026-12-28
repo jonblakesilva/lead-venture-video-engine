@@ -4,7 +4,7 @@ from PIL import Image,ImageDraw,ImageFont,ImageOps
 p=argparse.ArgumentParser();p.add_argument('plan');p.add_argument('brand');p.add_argument('output');p.add_argument('--font',required=True);a=p.parse_args()
 plan=json.loads(Path(a.plan).read_text());b=json.loads(Path(a.brand).read_text());c=b['colors'];slides=plan['slides'];style=plan.get('style','editorial')
 if plan.get('approved') is not True or not 3<=len(slides)<=20:raise ValueError('Approve 3 to 20 slides')
-if style not in ['editorial','notebook','bold','photo','minimal','comparison','visual']:raise ValueError('Unknown style')
+if style not in ['editorial','notebook','bold','photo','minimal','comparison','visual','letter']:raise ValueError('Unknown style')
 out=Path(a.output);out.mkdir(parents=True,exist_ok=True);root=Path('public').resolve()
 def font(n):return ImageFont.truetype(a.font,n)
 def fit(d,text,width,height,maxsize):
@@ -22,6 +22,11 @@ for i,s in enumerate(slides):
  if style in ['notebook','minimal']:bg,fg,ac='#f5f2eb','#181818','#555555'
  if style=='bold' and i%2==0:bg,fg=ac,bg
  im=Image.new('RGB',(1080,1350),bg);d=ImageDraw.Draw(im);top=220;body_limit=1170
+ if style=='letter':
+  from letter import letter
+  letter(im,b,s,i,len(slides),fit,font)
+  with (out/f'slide-{i+1:02d}.png').open('xb') as h:im.save(h,format='PNG')
+  continue
  if style=='photo' and s.get('photo') and s.get('photo_approved') is True:
   path=(root/s['photo']).resolve()
   if not path.is_relative_to(root):raise ValueError('Unsafe photo')

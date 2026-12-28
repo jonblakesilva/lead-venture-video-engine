@@ -11,3 +11,7 @@ Reviewed public project descriptions, not full source audits. No upstream code c
 | [givemotion](https://github.com/givemotion/givemotion) | Alternative motion renderer | P2 |
 
 Before adopting code, inspect the pinned revision, license, notices, dependencies and asset rights. Prefer adapters to forks. HyperFrames advertises Apache-2.0; Cutroom and givemotion advertise MIT. Verify actual license files before redistribution.
+
+## Local studio dependency review
+
+Checked the GitHub READMEs and LICENSE files of [HyperFrames](https://github.com/heygen-com/hyperframes/blob/main/LICENSE) and [OpenCV](https://github.com/opencv/opencv/blob/4.x/LICENSE) (Apache 2.0), plus Cutroom and AutoBroll (MIT). Chose the official HyperFrames CLI for timeline capture and OpenCV for optional face detection. No source copied from those projects. HyperFrames 0.10.80 also declares Apache-2.0 on npm. The OpenCV Python wrapper carries MIT terms and the frontal face cascade carries its own Intel notice. Keep those notices with any redistributed assets. Cutroom's JSON plans and AutoBroll's take organization informed the comparison. No third-party templates, samples or models were vendored. This review does not cover every transitive dependency or grant commercial Remotion rights.

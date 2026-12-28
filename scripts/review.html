@@ -1,0 +1,60 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lead Venture • Review</title>
+<style>
+*{box-sizing:border-box}
+body{background:#101827;color:#f2f6fa;font:17px/1.55 system-ui;margin:4vw auto;width:min(94%,1100px)}
+header,nav{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header{justify-content:space-between;border-bottom:1px solid #394557;padding-bottom:18px;letter-spacing:2px}
+main{display:grid;grid-template-columns:1fr 1.2fr;gap:5vw;margin:32px 0}
+img,video,input[type=range]{width:100%;accent-color:#35e0b0}
+button,a,label{cursor:pointer;font:inherit;color:inherit;background:#26354a;border:none;padding:10px 16px;border-radius:8px}
+button{display:block;text-align:left;width:100%;margin:6px 0}
+[aria-current=true],a{background:#35e0b0;color:#101827}
+small,output{color:#35e0b0}
+h1{line-height:1.1}
+@media(max-width:650px){main{grid-template-columns:1fr}img,video{max-height:50vh;object-fit:contain}}
+</style>
+<header><strong>LEAD VENTURE</strong><small>LOCAL REVIEW</small></header>
+<main><section><img id="still" alt="Selected slide"><video hidden controls></video>
+<input aria-label="Timeline" type="range" min="0" step=".01" value="0">
+<output></output></section>
+<section><small>SEQUENCE</small><div id="list"></div><h1></h1><p></p>
+<nav><label>Load local video<input hidden type="file" accept="video/*"></label>
+<a href="copy.json" download>Export copy</a></nav></section></main>
+<script>
+const scenes=DECK_DATA
+const $=s=>document.querySelector(s), video=$('video'), bar=$('[type=range]')
+bar.max=scenes.at(-1).end
+let active=-1
+function show(time,seek=false){
+  bar.value=time
+  $('output').textContent=Number(time).toFixed(2)+'s / '+bar.max+'s'
+  if(seek && video.src)video.currentTime=time
+  const i=scenes.findLastIndex(s=>time>=s.start)
+  if(i===active || i<0)return
+  active=i
+  const scene=scenes[i]
+  $('#still').src=scene.file
+  $('h1').textContent=scene.title
+  $('p').textContent=scene.text
+  document.querySelectorAll('button').forEach((b,j)=>b.setAttribute('aria-current',i===j))
+}
+scenes.forEach(s=>{
+  const b=document.createElement('button')
+  b.textContent=s.start+'s   ·   '+s.title
+  b.onclick=()=>show(s.start,true)
+  $('#list').append(b)
+})
+bar.oninput=()=>show(+bar.value,true)
+video.ontimeupdate=()=>show(video.currentTime)
+$('[type=file]').onchange=e=>{
+  if(!e.target.files.length)return
+  if(video.src)URL.revokeObjectURL(video.src)
+  video.src=URL.createObjectURL(e.target.files[0])
+  video.hidden=false
+  $('#still').hidden=true
+}
+show(0)
+</script>

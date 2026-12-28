@@ -13,13 +13,19 @@ Status: [x] code committed, not necessarily tested; [ ] pending.
 - [x] Face candidate extraction and background removal (untested)
 - [x] Mixed visual carousel layouts (untested)
 - [ ] Advanced kinetic text, speaker tracking and premium visual design QA
-- [ ] Live authorized creator research and reference importer
-- [ ] Independent creative edits and performance tracking
-- [ ] Local dashboard and timeline
+- [x] Authorized HTTPS metrics feed and local reference importer (mock HTTP tested)
+- [ ] Validate a live creator feed with permission
+- [x] Per-style approved visual edits and performance snapshots
+- [ ] Automatic independent editorial direction and historical metrics comparisons
+- [x] Local review dashboard and timeline
+- [ ] Dashboard project editing, approval and render controls
 - [ ] Automatic speaker tracking and multicamera
 - [ ] Semantic bad take detection
-- [ ] HyperFrames adapter and 40 distinct animations
-- [ ] Licensed sound library and template importer
-- [ ] Content multiplier structured exports
+- [x] HyperFrames adapter and 40 motion presets (32 slide entrances, 8 speaker effects, partial render coverage)
+- [x] Original generated cue library and rights-gated letter template import
+- [ ] Select distribution license with owner
+- [x] Content multiplier structured exports (deck timeline, post, email, chapters)
 - [ ] Full integration testing, real renders and README previews
 - [ ] White label edition after core release
+
+See [local verification limits](RENDERERS.md#verification-limits). Face tracking and synchronized manual switches are available. Restart cues and near-duplicate detection are heuristics. Kinetic captions and letter contrast checks are implemented. End-to-end testing on authorized recordings and human audio review remain open.

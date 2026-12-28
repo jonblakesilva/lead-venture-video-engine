@@ -1,0 +1,9 @@
+{
+  "approved": true, "style":"letter", "seconds": 3,
+  "slides":[
+    {"headline":"Sent an estimate?","body":"Here’s the question I’d ask before sending another follow-up.","tag":"THE HOOK"},
+    {"headline":"“Just checking in”","body":"That leaves the homeowner with a job. Find the estimate, read it again and figure out what to ask.","tag":"THE PROBLEM"},
+    {"headline":"Make it easy to reply.","body":"Try this instead. “Would it help if I broke out the cost of materials and labor?”","tag":"THE REWRITE"},
+    {"headline":"Open your last estimate.","body":"Pick one line that might need explaining. Offer to walk them through it.","tag":"YOUR NEXT MOVE"}
+  ]
+}
