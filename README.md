@@ -126,3 +126,11 @@ The `Short` composition connects footage, word timestamps, configurable branding
 ## Full length video editing (experimental)
 
 Edit full YouTube videos, webinars and podcasts using the [long editing workflow](docs/LONG_EDIT.md). Includes landscape HD and 4K compositions, chapter titles, timed image/text overlays, optional captions and music, audio normalization and thumbnail still extraction. See [product backlog](docs/PRODUCT_BACKLOG.md) for remaining features. No end-to-end render verified.
+
+## Native AI image generation and cost control
+
+Use [Antigravity's native Nano Banana image subagent](https://antigravity.google/blog/nano-banana-3/) where available, or Codex native image tools if exposed by the client. ChatGPT Images is a manual import alternative. Subscription allowances are not unlimited free API access; quotas vary and API-key sessions can incur separate charges. No paid API fallback without approval. See [image workflow](docs/IMAGE_GENERATION.md).
+
+## Build-first roadmap
+
+See [implementation phases](docs/BUILD_PLAN.md). New experimental utilities: project history snapshots (`scripts/project_history.py`), user-supplied cost ledger (`scripts/cost_report.py`), asset manifest checks (`scripts/validate_assets.py`), and agent skills for content repurposing and asset direction. These are not yet tested. Dashboard, speaker tracking, HyperFrames and distinct premium animations remain pending.
