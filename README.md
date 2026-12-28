@@ -134,3 +134,11 @@ Use [Antigravity's native Nano Banana image subagent](https://antigravity.google
 ## Build-first roadmap
 
 See [implementation phases](docs/BUILD_PLAN.md). New experimental utilities: project history snapshots (`scripts/project_history.py`), user-supplied cost ledger (`scripts/cost_report.py`), asset manifest checks (`scripts/validate_assets.py`), and agent skills for content repurposing and asset direction. These are not yet tested. Dashboard, speaker tracking, HyperFrames and distinct premium animations remain pending.
+
+## Future white-label edition
+
+Lead Venture is the initial development brand. After the core engine is complete and tested, we plan to offer a separate customizable edition that users can duplicate or fork, subject to the repository license selected before release.
+
+Planned customization: company name, logos, colors, fonts, intro/outro, lower thirds, captions, calls to action, thumbnails, sound assets and default editing styles. Keep brand configuration separate from engine code so users can change their identity without rewriting the renderer. Support multiple brand profiles and local private assets. The public edition should ship with neutral sample assets, not Lead Venture proprietary branding or customer footage.
+
+White-label setup, repository duplication, license selection and release packaging are deferred until the core product is complete. No separate repository has been created yet.
