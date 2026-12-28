@@ -8,3 +8,8 @@ transcript.json
 edit-plan.json
 .venv/
 __pycache__/
+
+short-props.json
+clip-plan.json
+clips.json
+jobs.json
