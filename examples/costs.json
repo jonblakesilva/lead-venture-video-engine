@@ -1,0 +1,14 @@
+[
+  {
+    "provider": "local",
+    "task": "render",
+    "usd": null,
+    "note": "Unknown electricity or compute cost"
+  },
+  {
+    "provider": "native agent",
+    "task": "image",
+    "usd": null,
+    "note": "Included allowance may apply"
+  }
+]
