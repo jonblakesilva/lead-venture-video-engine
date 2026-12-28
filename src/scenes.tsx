@@ -1,0 +1,9 @@
+import React from 'react';
+import {AbsoluteFill,useCurrentFrame,useVideoConfig,spring,interpolate} from 'remotion';
+import {brand} from './brand';
+export type SceneProps={title:string;subtitle?:string;items?:string[];values?:number[];layout?:string;metric?:number;accent?:string};
+export const Scene:React.FC<SceneProps>=({title,subtitle,items=[],values=[],layout='cards',metric=0,accent=brand.accent})=>{
+const f=useCurrentFrame();const {fps}=useVideoConfig();const reveal=(i:number)=>spring({frame:Math.max(0,f-i*8),fps,config:{damping:18}});const panel={background:'#202d40',borderRadius:28,padding:36,marginBottom:24};return <AbsoluteFill style={{background:brand.background,color:brand.foreground,fontFamily:brand.font,padding:80,justifyContent:'center'}}>
+<div style={{fontSize:32,color:accent,letterSpacing:3,marginBottom:32}}>{brand.name.toUpperCase()}</div><div style={{fontSize:80,fontWeight:900,lineHeight:1.1,marginBottom:48}}>{title}</div>
+{layout==='metric'?<div style={{...panel,fontSize:160,fontWeight:900,color:accent}}>{Math.round(metric*interpolate(f,[0,60],[0,1],{extrapolateRight:'clamp'}))}</div>:layout==='bars'?items.map((x,i)=><div key={i} style={panel}><div style={{fontSize:42}}>{x} · {values[i]??0}</div><div style={{height:32,background:accent,borderRadius:16,width:Math.max(0,Math.min(100,(values[i]??0)/Math.max(1,...values)*100))*Math.min(1,reveal(i))+'%'}}/></div>):layout==='quote'||layout==='cta'?<div style={{...panel,fontSize:70,fontWeight:800,transform:'scale('+(.9+.1*reveal(0))+')'}}>{items[0]??subtitle}</div>:items.map((x,i)=><div key={i} style={{...panel,fontSize:48,opacity:Math.min(1,reveal(i)),transform:'translateX('+((1-reveal(i))*90)+'px)'}}><span style={{color:accent}}>{layout==='list'||layout==='steps'?i+1+'. ':''}</span>{x}</div>)}
+{subtitle&&<div style={{fontSize:40,color:brand.muted,marginTop:28}}>{subtitle}</div>}</AbsoluteFill>};
