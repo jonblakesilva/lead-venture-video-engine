@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "example-project",
+  "source": "public/input.mp4",
+  "brand": "profiles/lead-venture.example.json",
+  "outputs": [
+    "LongHD",
+    "Short"
+  ],
+  "history": [],
+  "costs": [],
+  "assets": []
+}
