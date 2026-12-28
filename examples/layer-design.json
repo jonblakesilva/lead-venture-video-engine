@@ -1,0 +1,56 @@
+{
+  "approved": false,
+  "layers": [
+    {
+      "type": "gradient",
+      "x": 0,
+      "y": 0,
+      "w": 1080,
+      "h": 1350,
+      "from": "background",
+      "to": "#20394a"
+    },
+    {
+      "type": "dots",
+      "x": 720,
+      "y": 0,
+      "w": 360,
+      "h": 400,
+      "color": "muted"
+    },
+    {
+      "type": "text",
+      "x": 80,
+      "y": 100,
+      "w": 920,
+      "h": 280,
+      "text": "Stop losing leads.",
+      "size": 110
+    },
+    {
+      "type": "panel",
+      "x": 80,
+      "y": 650,
+      "w": 920,
+      "h": 420,
+      "color": "#20394a"
+    },
+    {
+      "type": "text",
+      "x": 120,
+      "y": 710,
+      "w": 840,
+      "h": 220,
+      "text": "Answer faster. Book more jobs.",
+      "size": 76
+    },
+    {
+      "type": "arrow",
+      "x": 120,
+      "y": 980,
+      "w": 200,
+      "h": 50,
+      "color": "accent"
+    }
+  ]
+}
