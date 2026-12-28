@@ -150,3 +150,7 @@ Generate one to three visual variations per approved clip. Ten clips can produce
 ## Quote Card Multiplier
 
 Create up to three branded SVG quote cards per approved transcript quote. Ten approved quotes can yield thirty cards. See [quote card workflow](docs/QUOTE_CARDS.md) and [implementation checklist](docs/IMPLEMENTATION_CHECKLIST.md). SVG generator is untested; PNG and photo layouts remain pending. Never invent attributed quotes.
+
+## Photo-aware Media Studio
+
+Six quote card layouts with optional approved speaker photos and four output sizes. PNG rendering via Pillow; see [Media Multiplier](docs/MEDIA_MULTIPLIER.md). Local font required. Untested. Planned: carousels, audiograms, animated quotes, infographics and newsletter graphics.
