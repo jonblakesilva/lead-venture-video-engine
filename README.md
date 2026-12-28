@@ -122,3 +122,7 @@ See [AI compatibility](docs/AI_COMPATIBILITY.md) for Codex, Claude Code, Gemini 
 ## Branded footage renderer (experimental)
 
 The `Short` composition connects footage, word timestamps, configurable branding, manual crop focus and timed graphics. See [render instructions](docs/SHORT_RENDER.md). A clipping unit test is included; CI results and actual footage renders must be verified.
+
+## Full length video editing (experimental)
+
+Edit full YouTube videos, webinars and podcasts using the [long editing workflow](docs/LONG_EDIT.md). Includes landscape HD and 4K compositions, chapter titles, timed image/text overlays, optional captions and music, audio normalization and thumbnail still extraction. See [product backlog](docs/PRODUCT_BACKLOG.md) for remaining features. No end-to-end render verified.
