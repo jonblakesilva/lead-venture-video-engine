@@ -90,3 +90,17 @@ Early prototype by Lead Venture. No open-source license has been selected yet; p
 ## Expanded starter
 
 Browse the [40 scene concepts](docs/GALLERY.md), [production workflow](docs/WORKFLOW.md), and [contribution guide](CONTRIBUTING.md). The Studio exposes 32 generic scene previews; eight speaker effects remain planned. A GitHub Actions workflow attempts a demo render on pushes. Results must be checked before claiming the build passes.
+
+## Creative direction and extensibility
+
+Explore the [architecture](docs/ARCHITECTURE.md), [upstream research](docs/UPSTREAM.md), [renderer integration plan](docs/RENDERERS.md), and [delivery backlog](docs/NEXT.md).
+
+- [Brand profile](profiles/lead-venture.example.json) and [reference style](profiles/reference-educational.example.json): editable examples, not verified brand assets.
+- [Platform presets](profiles/platforms.json): dimensions only; landscape and square rendering are not wired up yet.
+- [Template manifest](templates/manifest.example.json): local example, not a live marketplace.
+- [Visual plan](examples/visual-plan.json): transcript-linked B-roll planning example.
+- [Video director skill](.agents/skills/video-director/SKILL.md): agent instructions for reference analysis and quality review.
+
+### Experimental tools
+
+After installing FFmpeg and Python dependencies, review the edit plan, set approved=true, and run `python scripts/apply_cuts.py public/input.mp4 edit-plan.json public/edited.mp4`. Re-transcribe the edited footage to preserve caption timing. Run `python scripts/qc.py out/demo.mp4 out/review` for metadata checks and sampled stills. Batch rendering accepts up to ten jobs via `node scripts/batch.mjs jobs.json`, with each job containing name, composition and props. These scripts are not yet verified end to end.
