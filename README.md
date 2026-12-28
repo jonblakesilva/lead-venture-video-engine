@@ -158,3 +158,7 @@ Six quote card layouts with optional approved speaker photos and four output siz
 ## Carousel Studio and Content Intelligence
 
 Six original carousel presets, optional approved photos, PNG slides, and offline outlier scoring from authorized metrics. See [Carousel Studio](docs/CAROUSEL_STUDIO.md) and [static audit](docs/AUDIT.md). Inspired by Top Carousels research and Frank Kern audience-first education. No live creator connector or verified renders yet.
+
+## Rich Media Studio
+
+Experimental local face candidate extraction, background removal, waveform audiograms, slow-zoom quote videos, sourced bar chart infographics and mixed visual carousel slides (photo, diagram, statistic). See [Rich Media](docs/RICH_MEDIA.md). Optional dependencies and model download required; untested. Visual carousel plans use style=visual and per-slide layout=photo, diagram or stat with approved assets or sourced numbers.
