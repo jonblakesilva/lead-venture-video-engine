@@ -146,3 +146,7 @@ White-label setup, repository duplication, license selection and release packagi
 ## Content Multiplier 3X
 
 Generate one to three visual variations per approved clip. Ten clips can produce thirty render jobs, split into batches of ten. Educational, energy and premium presets vary framing, zoom and caption styling. See [variation workflow](docs/VARIATIONS.md). Initial presets and tests are committed but not verified. Advanced hook rewriting, sound design and independent scene planning remain agent-assisted or planned.
+
+## Quote Card Multiplier
+
+Create up to three branded SVG quote cards per approved transcript quote. Ten approved quotes can yield thirty cards. See [quote card workflow](docs/QUOTE_CARDS.md) and [implementation checklist](docs/IMPLEMENTATION_CHECKLIST.md). SVG generator is untested; PNG and photo layouts remain pending. Never invent attributed quotes.
