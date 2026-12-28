@@ -142,3 +142,7 @@ Lead Venture is the initial development brand. After the core engine is complete
 Planned customization: company name, logos, colors, fonts, intro/outro, lower thirds, captions, calls to action, thumbnails, sound assets and default editing styles. Keep brand configuration separate from engine code so users can change their identity without rewriting the renderer. Support multiple brand profiles and local private assets. The public edition should ship with neutral sample assets, not Lead Venture proprietary branding or customer footage.
 
 White-label setup, repository duplication, license selection and release packaging are deferred until the core product is complete. No separate repository has been created yet.
+
+## Content Multiplier 3X
+
+Generate one to three visual variations per approved clip. Ten clips can produce thirty render jobs, split into batches of ten. Educational, energy and premium presets vary framing, zoom and caption styling. See [variation workflow](docs/VARIATIONS.md). Initial presets and tests are committed but not verified. Advanced hook rewriting, sound design and independent scene planning remain agent-assisted or planned.
