@@ -104,3 +104,17 @@ Explore the [architecture](docs/ARCHITECTURE.md), [upstream research](docs/UPSTR
 ### Experimental tools
 
 After installing FFmpeg and Python dependencies, review the edit plan, set approved=true, and run `python scripts/apply_cuts.py public/input.mp4 edit-plan.json public/edited.mp4`. Re-transcribe the edited footage to preserve caption timing. Run `python scripts/qc.py out/demo.mp4 out/review` for metadata checks and sampled stills. Batch rendering accepts up to ten jobs via `node scripts/batch.mjs jobs.json`, with each job containing name, composition and props. These scripts are not yet verified end to end.
+
+## Long-form to Shorts (experimental)
+
+Repurpose podcasts, webinars and tutorials using [the clipping workflow](docs/LONG_FORM.md). After transcription:
+
+```sh
+python scripts/clip_candidates.py transcript.json clip-plan.json --min 25 --max 60
+# Review candidates and mark selected clips approved=true
+python scripts/export_clips.py public/input.mp4 clip-plan.json out/clips
+```
+
+Exports retain source aspect ratio; vertical reframing and automatic speaker tracking are planned. Re-transcribe clips before captioning. Candidate selection is heuristic and requires agent or human review.
+
+See [AI compatibility](docs/AI_COMPATIBILITY.md) for Codex, Claude Code, Gemini CLI, Cursor and other agents. No model API is required for the local scripts.
