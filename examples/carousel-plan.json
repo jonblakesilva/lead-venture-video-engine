@@ -1,0 +1,18 @@
+{
+  "approved": false,
+  "style": "editorial",
+  "slides": [
+    {
+      "headline": "A better way to create content",
+      "body": "Example only"
+    },
+    {
+      "headline": "Start with one useful lesson",
+      "body": "Show the reader how to apply it."
+    },
+    {
+      "headline": "Put it to work",
+      "body": "Save this idea for your next recording."
+    }
+  ]
+}
