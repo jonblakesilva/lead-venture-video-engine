@@ -7,7 +7,8 @@ Status: [x] code committed, not necessarily tested; [ ] pending.
 - [x] Quote card SVG generator
 - [x] Batch rendering, cost ledger, project snapshots
 - [x] Asset manifest checks and native image guidance
-- [ ] Quote PNG export, alternate sizes and photo layouts
+- [x] Quote PNG export, four sizes and six photo-aware layouts (untested)
+- [ ] Carousel, audiogram, animated quote and infographic exports
 - [ ] Independent creative edits and performance tracking
 - [ ] Local dashboard and timeline
 - [ ] Automatic speaker tracking and multicamera
