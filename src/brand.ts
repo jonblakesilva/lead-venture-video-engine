@@ -1,0 +1,1 @@
+export const brand = {name:'Lead Venture', background:'#101827', foreground:'#ffffff', accent:'#35e0b0', muted:'#aab8cc', font:'Arial, sans-serif'};
