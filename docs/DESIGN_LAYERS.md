@@ -1,0 +1,2 @@
+# Layer-based design studio
+Compose original designs from ordered gradient, dots, panel, arrow, image and text layers. Transparent approved PNG cutouts can overlap other layers. Use `python scripts/design_layers.py examples/layer-design.json profiles/lead-venture.example.json out/design.png --font LICENSED_TTF` after approving the plan. Bounds and asset paths are checked. This is a single-slide renderer; batch carousel integration, shadows, richer icons and visual scoring remain pending. No third-party source copied.
