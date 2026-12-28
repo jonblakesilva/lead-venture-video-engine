@@ -12,6 +12,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: python3 -m unittest discover -s tests
       - run: npm install
       - run: npm run render
       - uses: actions/upload-artifact@v4
