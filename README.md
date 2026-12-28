@@ -154,3 +154,7 @@ Create up to three branded SVG quote cards per approved transcript quote. Ten ap
 ## Photo-aware Media Studio
 
 Six quote card layouts with optional approved speaker photos and four output sizes. PNG rendering via Pillow; see [Media Multiplier](docs/MEDIA_MULTIPLIER.md). Local font required. Untested. Planned: carousels, audiograms, animated quotes, infographics and newsletter graphics.
+
+## Carousel Studio and Content Intelligence
+
+Six original carousel presets, optional approved photos, PNG slides, and offline outlier scoring from authorized metrics. See [Carousel Studio](docs/CAROUSEL_STUDIO.md) and [static audit](docs/AUDIT.md). Inspired by Top Carousels research and Frank Kern audience-first education. No live creator connector or verified renders yet.
