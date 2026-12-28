@@ -60,9 +60,12 @@ The starter uses an editable provisional palette in src/brand.ts. Replace it wit
 
 - [x] Initial project documentation
 - [ ] Verify local rendering and add a rendered demo
-- [ ] Word-level transcription and caption alignment
-- [ ] Silence removal and edit decision lists
-- [ ] 40 reusable motion templates
+- [x] Word-level transcription script (untested)
+- [ ] Caption alignment in rendered video
+- [x] Candidate silence edit decision list (untested)
+- [ ] Apply approved cuts
+- [x] 40 scene concepts and shared preview layouts
+- [ ] 40 distinct production-ready animations
 - [ ] Brand profiles and visual quality checks
 - [ ] HyperFrames integration evaluation
 
@@ -83,3 +86,7 @@ Open an issue describing the scene, expected behavior and a reproducible example
 ## Status and licensing
 
 Early prototype by Lead Venture. No open-source license has been selected yet; public visibility does not grant permission to reuse the source.
+
+## Expanded starter
+
+Browse the [40 scene concepts](docs/GALLERY.md), [production workflow](docs/WORKFLOW.md), and [contribution guide](CONTRIBUTING.md). The Studio exposes 32 generic scene previews; eight speaker effects remain planned. A GitHub Actions workflow attempts a demo render on pushes. Results must be checked before claiming the build passes.
