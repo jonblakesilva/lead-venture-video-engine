@@ -1,0 +1,9 @@
+{
+  "id": "example-metric",
+  "name": "Metric reveal",
+  "renderer": "remotion",
+  "composition": "Scene-revenue-counter",
+  "source": "local",
+  "license": "not yet selected",
+  "reviewed": false
+}
