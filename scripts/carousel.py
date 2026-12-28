@@ -1,9 +1,9 @@
 import argparse,json,re
 from pathlib import Path
 from PIL import Image,ImageDraw,ImageFont,ImageOps
-p=argparse.ArgumentParser();p.add_argument('plan');p.add_argument('brand');p.add_argument('output');p.add_argument('--font',required=True);a=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('plan');p.add_argument('brand');p.add_argument('output');p.add_argument('--font',required=True);p.add_argument('--draft-letter',action='store_true');a=p.parse_args()
 plan=json.loads(Path(a.plan).read_text());b=json.loads(Path(a.brand).read_text());c=b['colors'];slides=plan['slides'];style=plan.get('style','editorial')
-if plan.get('approved') is not True or not 3<=len(slides)<=20:raise ValueError('Approve 3 to 20 slides')
+if (plan.get('approved') is not True and not (a.draft_letter and style=='letter')) or not 3<=len(slides)<=20:raise ValueError('Approve 3 to 20 slides')
 if style not in ['editorial','notebook','bold','photo','minimal','comparison','visual','letter']:raise ValueError('Unknown style')
 out=Path(a.output);out.mkdir(parents=True,exist_ok=True);root=Path('public').resolve()
 def font(n):return ImageFont.truetype(a.font,n)

@@ -50,10 +50,12 @@ def keyframes(name, initial):
     return '@keyframes '+name+'{from{opacity:0;'+initial+'}to{opacity:1;clip-path:'+final+'}}'
 
 
-def build(plan, folder):
+def build(plan, folder, draft=False):
     slides = plan['slides']
     seconds = plan.get('seconds', 4)
-    if plan.get('approved') is not True or type(seconds) != int or not 1 <= seconds <= 60:
+    if plan.get('approved') is not True and not (draft and plan.get('style') == 'letter'):
+        raise ValueError('Approve copy or request a letter draft')
+    if type(seconds) != int or not 1 <= seconds <= 60:
         raise ValueError('Approve copy and choose 1–60 seconds per slide')
     duration = seconds * len(slides)
     timeline, clips = [], []
@@ -89,11 +91,13 @@ if __name__ == '__main__':
     p.add_argument('folder', type=Path)
     p.add_argument('--brand', default='profiles/lead-venture.example.json')
     p.add_argument('--font', required=True)
-    p.add_argument('--render', action='store_true')
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument('--render', action='store_true')
+    mode.add_argument('--draft-letter', action='store_true')
     a = p.parse_args()
     a.folder.mkdir(parents=True)
-    subprocess.run([sys.executable,'scripts/carousel.py',a.plan,a.brand,a.folder,'--font',a.font],check=True)
-    build(json.loads(Path(a.plan).read_text()),a.folder)
+    subprocess.run([sys.executable,'scripts/carousel.py',a.plan,a.brand,a.folder,'--font',a.font]+(['--draft-letter'] if a.draft_letter else []),check=True)
+    build(json.loads(Path(a.plan).read_text()),a.folder,a.draft_letter)
     if a.render:
         subprocess.run(['node_modules/.bin/hyperframes','render',a.folder,'--strict','--workers','2',
                         '--fps','24','-o',(a.folder/'film.mp4').resolve()],check=True)

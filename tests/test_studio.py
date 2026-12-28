@@ -64,3 +64,14 @@ class Studio(unittest.TestCase):
             opener.return_value.open.return_value.__enter__.return_value.read.return_value = json.dumps(rows).encode()
             research('https://example.org/feed',root)
             self.assertEqual(json.loads((root/'outliers.json').read_text())[0]['ratio'],2)
+
+    def test_editor_drafts(self):
+        from studio import validate
+        plan = validate(json.loads(Path('examples/estimate.json').read_text()))
+        self.assertFalse(plan['approved'])
+        with tempfile.TemporaryDirectory() as tmp:
+            build(plan,Path(tmp),draft=True)
+            with self.assertRaises(ValueError):
+                build(plan,Path(tmp))
+        with self.assertRaises(ValueError):
+            validate(dict(plan,seconds=0))

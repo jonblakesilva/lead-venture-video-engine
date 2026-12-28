@@ -35,7 +35,15 @@ python scripts/check_deck.py out/estimate
 npm test
 ```
 
-Open `out/estimate/review.html` and select the generated film to review it. No API key required. See the [implementation checklist](docs/IMPLEMENTATION_CHECKLIST.md) for remaining release work.
+For the interactive editor, run the following command and open the loopback URL printed in your terminal.
+
+```sh
+python scripts/studio.py examples/estimate.json --font /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
+```
+
+Edit the slide text and timing, update the preview, review each slide and approve the current version to render. Each revision gets its own folder under `out/studio`.
+
+For offline review, open `out/estimate/review.html` and select the generated film to review it. No API key required. See the [implementation checklist](docs/IMPLEMENTATION_CHECKLIST.md) for remaining release work.
 
 ## Quick start
 

@@ -18,7 +18,7 @@ Status: [x] code committed, not necessarily tested; [ ] pending.
 - [x] Per-style approved visual edits and performance snapshots
 - [ ] Automatic independent editorial direction and historical metrics comparisons
 - [x] Local review dashboard and timeline
-- [ ] Dashboard project editing, approval and render controls
+- [x] Dashboard letter deck editing, approval and render controls
 - [ ] Automatic speaker tracking and multicamera
 - [ ] Semantic bad take detection
 - [x] HyperFrames adapter and 40 motion presets (32 slide entrances, 8 speaker effects, partial render coverage)
