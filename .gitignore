@@ -3,3 +3,8 @@ out/
 .env*
 public/*
 !public/.gitkeep
+
+transcript.json
+edit-plan.json
+.venv/
+__pycache__/
