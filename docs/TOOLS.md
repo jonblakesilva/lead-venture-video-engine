@@ -44,10 +44,13 @@ Two people built parts of this, so a few jobs have two tools. Start with the fir
 | Rank clips by opening line | `python scripts/hooks.py clips clip-plan.json` |
 | Hook ideas | `python scripts/hooks.py formulas` |
 | Check clip endings on export | `python scripts/export_clips.py ... --transcript transcript.json` |
+| Fix a recording whose volume drops partway | `python scripts/level_speech.py clip.mp4 transcript.json leveled.mp4` (run it before cutting) |
 | Copies for each platform | `python scripts/export_platforms.py out/short.mp4 out/upload` |
 | Save posts as HighLevel drafts | `python scripts/social_drafts.py draft out/content/content.json --account linkedin=ID` (add `--send`) |
 | Match B-roll or cards to speech | see [SUPPORT.md](SUPPORT.md) |
 | Letter deck and film | `python scripts/deck.py examples/estimate.json out/deck --font FONT.ttf --render` |
+
+For a speaker close to the camera in split view, set `captionPlace` to `seam` in the props. Captions then sit under the graphics instead of over the mouth.
 
 Music plays at `musicVolume` when nobody is talking and drops to `musicDuck` (0.35) of that under speech.
 

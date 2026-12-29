@@ -19,5 +19,5 @@ Findings from the December 2026 audit and what was done.
 ## Open
 - Not tested on real recorded footage.
 - Background removal is untested.
-- No repository license selected. Remotion has its own license terms; check whether your company needs a paid license.
+- No repository license selected. Remotion is free for individuals and for-profit companies with up to 3 employees; larger companies need a paid license.
 - HyperFrames lint gives structure warnings about nested scenes. Renders are correct; the warnings affect its Studio timeline view.

@@ -28,6 +28,6 @@ for i,(s,e) in enumerate(keep):
  filters.append(f'[0:v]trim=start={s}:end={e},setpts=PTS-STARTPTS[v{i}]')
  if has_audio:filters.append(f'[0:a]atrim=start={s}:end={e},asetpts=PTS-STARTPTS,afade=t=in:d={min(.008,(e-s)/4):.4f},afade=t=out:st={max(0,e-s-.008):.4f}:d=0.008[a{i}]')
 filters.append(''.join(f'[v{i}]'+(f'[a{i}]' if has_audio else '') for i in range(len(keep)))+f'concat=n={len(keep)}:v=1:a={int(has_audio)}[v]'+('[a]' if has_audio else ''))
-subprocess.run(['ffmpeg','-n','-i',a.input,'-filter_complex',';'.join(filters),'-map','[v]']+(['-map','[a]','-c:a','aac'] if has_audio else [])+['-c:v','libx264','-pix_fmt','yuv420p',a.output],check=True)
+subprocess.run(['ffmpeg','-n','-i',a.input,'-filter_complex',';'.join(filters),'-map','[v]']+(['-map','[a]','-c:a','aac'] if has_audio else [])+['-c:v','libx264','-crf','17','-preset','medium','-pix_fmt','yuv420p',a.output],check=True)
 print(f'Removed {duration-sum(e-s for s,e in keep):.2f}s in {len(keep)} kept segments.')
 print('Re-transcribe the edited output before rendering captions.')

@@ -34,6 +34,8 @@ export type ShortProps = {
   style?: 'educational' | 'energy' | 'premium';
   captionStyle?: CaptionStyle;
   captions?: boolean;
+  /** seam: in split view, captions sit just under the graphics instead of over a close-up speaker's mouth. */
+  captionPlace?: 'low' | 'seam';
   /** Crop positions from scripts/assist.py, as CSS percentages. `focus` wins when both are set. */
   focusTrack?: {time: number; x: number}[];
   /** Synced alternate shots with an optional one-second camera effect. Sound always comes from `video`. */
@@ -168,7 +170,7 @@ export const Short: React.FC<ShortProps> = (props) => {
         {props.showBrand !== false && pipP < 0.5 && <div style={{position: 'absolute', top: h * (h > w ? 0.075 : 0.05), left: w * 0.06, fontSize: 30 * (Math.min(w, h) / 1080), fontWeight: 900, color: b.accent, letterSpacing: 1, textShadow: '0 2px 10px rgba(0,0,0,.6)', opacity: 1 - splitP}}>{b.name}</div>}
         {hook && hook.text && <Sequence durationInFrames={Math.max(1, sec(hook.end))} layout="none"><Hook text={hook.text} /></Sequence>}
         {lowerThird && t >= lowerThird.start && t < lowerThird.end && <LowerThirdBar name={lowerThird.name} title={lowerThird.title} p={windowP(t, lowerThird.start, lowerThird.end, 0.4)} />}
-        {props.captions !== false && !quoteOnScreen && <Captions words={words} variant={props.captionStyle ?? style} />}
+        {props.captions !== false && !quoteOnScreen && <Captions words={words} variant={props.captionStyle ?? style} bottom={props.captionPlace === 'seam' && h > w ? 0.2 + (1 - (panelH + h * 0.062) / h - 0.2) * splitP : undefined} />}
         {visuals.filter((v) => mode(v) === 'full').map((v, i) => (
           <Sequence key={'full' + i} from={sec(v.start)} durationInFrames={span(v)} layout="none"><Takeover frames={span(v)}><Scene {...v.scene} /></Takeover></Sequence>
         ))}

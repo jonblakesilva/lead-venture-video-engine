@@ -59,6 +59,12 @@ def detect(words, gap=0.8, fillers=True, max_n=6, window=8):
                     finished = any(re.search(r'(?<!\.)[.!?]["\')\]]?$', w['text'].strip()) for w in words[i:j])
                     if finished and n < 4:
                         continue
+                    # "if you need anything or if you know a friend" is a list, not a restart.
+                    if tok[j - 1] in {'or', 'and', 'nor', 'but'} and j - 1 - i > n:
+                        continue
+                    # Two common words coming back much later ("the service ... uses the service") is just speech.
+                    if n == 2 and j - i > 6:
+                        continue
                     best = (n, j)
                     break
             if best:
@@ -69,6 +75,17 @@ def detect(words, gap=0.8, fillers=True, max_n=6, window=8):
             i = j
             continue
         i += 1
+
+    # Short false starts: "Ask for, [pause] ask if you can". One repeated word is weak evidence, so it
+    # also needs a comma and a pause right before the second attempt.
+    for j in range(2, n_words):
+        if words[j - 1]['text'].rstrip().endswith((',', '-')) and float(words[j]['start']) - float(words[j - 1]['end']) >= 0.4:
+            for i in range(j - 2, max(-1, j - 4), -1):
+                if re.search(r'[.!?]["\')\]]?$', words[i]['text'].strip()):
+                    break
+                if len(tok[i]) > 2 and tok[i] == tok[j]:
+                    add(i, j, 'restart', f'Possible false start on "{words[j]["text"]}"', 'low')
+                    break
 
     # Stutters: the same word twice in a row.
     for i in range(n_words - 1):

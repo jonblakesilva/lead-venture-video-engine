@@ -24,6 +24,12 @@ def collect(segments):
             if not text:
                 continue
             start, end = float(w.start), float(w.end)
+            # The model returns "20" and "%", or "no" and "-brainer", as separate pieces. A piece with no
+            # leading space that starts with a symbol belongs to the word before it.
+            if words and not w.word[:1].isspace() and not text[0].isalnum() and start < end < math.inf and start - words[-1]['end'] < .3:
+                words[-1]['text'] += text
+                words[-1]['end'] = max(words[-1]['end'], end)
+                continue
             if not math.isfinite(start) or not math.isfinite(end):
                 raise ValueError('Invalid speech timestamp')
             previous = words[-1]['end'] if words else 0
