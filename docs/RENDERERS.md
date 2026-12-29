@@ -1,6 +1,7 @@
-# Renderer integration
-Remotion is the current starter renderer. HyperFrames is a proposed second renderer, not installed yet.
+# Renderers
+Remotion renders the main compositions. HyperFrames is available through scripts/hyperframes_adapter.mjs, pinned to hyperframes 0.10.80 (Apache-2.0) and run with npx, so the first use downloads it. The adapter writes plain HTML with a GSAP timeline copied from node_modules, turns telemetry off and renders locally.
 
-Before integration, inspect the official repository and pin a version. Verify license and CLI commands, create a minimal local HTML scene, render it, inspect output, then implement a common adapter accepting a scene plan and output path. Do not guess CLI flags. Record the verified commands and add a CI smoke test.
-
-References: https://github.com/heygen-com/hyperframes and https://github.com/remotion-dev/remotion.
+```sh
+node scripts/hyperframes_adapter.mjs examples/hyperframes-plan.json out/hyperframes/demo --render out/hf-demo.mp4
+```
+Set approved to true in your copy of the plan first. GSAP and Remotion each have their own license terms. References: https://github.com/heygen-com/hyperframes and https://github.com/remotion-dev/remotion.

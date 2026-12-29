@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Engine Dashboard</title>
+<style>
+  :root { --bg:#0d1220; --panel:#161d2f; --line:#273149; --text:#eef2f8; --muted:#93a0b8; --accent:#f59e0b; --red:#f87171; --blue:#60a5fa; --green:#34d399; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); display:grid; grid-template-columns:270px 1fr; min-height:100vh; }
+  aside { background:var(--panel); border-right:1px solid var(--line); padding:20px; }
+  main { padding:24px 28px 60px; min-width:0; }
+  h1 { font-size:16px; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); margin:0 0 18px; }
+  h2 { font-size:22px; margin:0 0 4px; } h3 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:26px 0 10px; }
+  button, select, input, textarea { font:inherit; color:var(--text); background:#0f1626; border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
+  button { cursor:pointer; } button:hover { border-color:var(--accent); } button.primary { background:var(--accent); color:#111; border-color:var(--accent); font-weight:700; }
+  button:disabled { opacity:.45; cursor:default; }
+  input, select, textarea { width:100%; margin-bottom:8px; }
+  .project { display:block; width:100%; text-align:left; margin-bottom:6px; } .project.on { border-color:var(--accent); background:#1d2740; }
+  .muted { color:var(--muted); } .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  video { width:100%; max-height:46vh; background:#000; border-radius:10px; }
+  .grid { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr); gap:24px; align-items:start; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  #timeline { width:100%; background:var(--panel); border:1px solid var(--line); border-radius:12px; display:block; cursor:crosshair; }
+  .pill { display:inline-block; padding:2px 10px; border-radius:20px; font-size:12px; font-weight:700; border:1px solid var(--line); }
+  .pill.yes { background:var(--green); color:#062; border-color:var(--green); } .pill.no { color:var(--muted); }
+  .item { padding:10px 0; border-bottom:1px solid var(--line); cursor:pointer; } .item.on { background:#1d2740; margin:0 -8px; padding:10px 8px; border-radius:8px; }
+  .item small { color:var(--muted); display:block; }
+  #status { position:fixed; right:20px; bottom:20px; background:var(--panel); border:1px solid var(--accent); border-radius:10px; padding:10px 16px; display:none; }
+  textarea { min-height:120px; font:12px/1.4 ui-monospace, monospace; }
+  @media (max-width: 900px) { body { grid-template-columns:1fr; } .grid { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Video Engine</h1>
+  <div id="projects"></div>
+  <h3>New project</h3>
+  <input id="newName" placeholder="Project name" aria-label="Project name">
+  <select id="newSource" aria-label="Source footage"></select>
+  <button class="primary" id="create">Create</button>
+  <p class="muted" style="font-size:12px;margin-top:22px">Runs on this computer only. Footage is read from public/ and nothing is uploaded or published.</p>
+</aside>
+<main>
+  <div id="empty" class="muted">Create or choose a project to begin.</div>
+  <div id="view" hidden>
+    <div class="row" style="justify-content:space-between">
+      <div><h2 id="title"></h2><div class="muted" id="subtitle"></div></div>
+      <div class="row" id="renderRow"></div>
+    </div>
+    <h3>Timeline</h3>
+    <svg id="timeline" height="230" role="img" aria-label="Project timeline"></svg>
+    <div class="row muted" style="font-size:12px;margin-top:6px" id="legend"></div>
+    <div class="grid" style="margin-top:18px">
+      <div>
+        <video id="player" controls preload="metadata"></video>
+        <h3>Import or edit a document</h3>
+        <div class="row"><select id="docType" style="width:auto;margin:0"></select><input type="file" id="docFile" accept="application/json" style="width:auto;margin:0"><button id="docSave" class="primary">Save document</button></div>
+        <textarea id="docText" spellcheck="false" aria-label="Document JSON" style="margin-top:8px"></textarea>
+      </div>
+      <div>
+        <div class="card">
+          <div class="row" style="justify-content:space-between"><strong id="listTitle">Items</strong><button id="approvePlan"></button></div>
+          <div id="items" style="max-height:44vh;overflow:auto;margin-top:8px"></div>
+        </div>
+        <h3>Render queue</h3>
+        <div class="card" id="jobs"><span class="muted">No renders yet.</span></div>
+      </div>
+    </div>
+  </div>
+</main>
+<div id="status" role="status"></div>
+<script>
+const TOKEN = '__TOKEN__';
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); kids.forEach((k) => n.append(k)); return n; };
+const svg = (tag, attrs = {}) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
+const fmt = (s) => { s = Math.max(0, s); return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') + '.' + Math.floor((s % 1) * 10); };
+const TRACKS = [
+  {key: 'words', label: 'Speech', color: '#64748b'},
+  {key: 'cuts', label: 'Cuts', color: 'var(--red)', doc: 'edit-plan', list: 'cuts'},
+  {key: 'clips', label: 'Clips', color: 'var(--blue)', doc: 'clip-plan', list: 'candidates'},
+  {key: 'visuals', label: 'Visuals', color: 'var(--accent)', doc: 'short-props', list: 'visuals'},
+  {key: 'chapters', label: 'Chapters', color: 'var(--green)', doc: 'long-props', list: 'chapters'},
+];
+let state = {projects: [], media: [], renderable: {}, project: null, focus: 'cuts', selected: -1};
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Dashboard-Token': TOKEN}, body: JSON.stringify(body)});
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+function flash(text) { const s = $('status'); s.textContent = text; s.style.display = 'block'; clearTimeout(flash.t); flash.t = setTimeout(() => (s.style.display = 'none'), 3200); }
+const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { flash(e.message); } };
+
+async function loadProjects() {
+  Object.assign(state, await api('/api/projects'));
+  const box = $('projects'); box.replaceChildren();
+  if (!state.projects.length) box.append(el('div', {className: 'muted', textContent: 'No projects yet.'}));
+  state.projects.forEach((p) => box.append(el('button', {className: 'project' + (state.project && state.project.id === p.id ? ' on' : ''), textContent: p.name, onclick: guard(() => openProject(p.id))})));
+  const sel = $('newSource'); sel.replaceChildren(el('option', {value: '', textContent: state.media.length ? 'Choose footage from public/' : 'No footage in public/ yet'}));
+  state.media.forEach((m) => sel.append(el('option', {value: m, textContent: m})));
+}
+async function openProject(id) {
+  state.project = await api('/api/projects/' + id);
+  state.selected = -1;
+  $('empty').hidden = true; $('view').hidden = false; history.replaceState(null, '', '#' + id);
+  $('title').textContent = state.project.name;
+  $('subtitle').textContent = state.project.source ? 'Source: public/' + state.project.source : 'No source footage set';
+  const player = $('player');
+  if (state.project.source) { player.src = '/media/' + state.project.source.split('/').map(encodeURIComponent).join('/'); player.hidden = false; } else { player.removeAttribute('src'); player.hidden = true; }
+  const types = $('docType'); types.replaceChildren();
+  ['transcript', 'edit-plan', 'clip-plan', 'short-props', 'long-props', 'content-plan', 'creative-plans'].forEach((d) => types.append(el('option', {value: d, textContent: d + (state.project.docs[d] ? ' (saved)' : '')})));
+  showDoc();
+  const row = $('renderRow'); row.replaceChildren();
+  for (const doc in state.renderable) state.renderable[doc].forEach((c) => row.append(el('button', {textContent: 'Render ' + c, disabled: !state.project.docs[doc], onclick: guard(async () => { await api('/api/projects/' + id + '/render', {doc, composition: c}); flash('Render queued: ' + c); pollJobs(); })})));
+  await loadProjects(); draw(); list();
+}
+function showDoc() { const d = state.project.docs[$('docType').value]; $('docText').value = d ? JSON.stringify(d, null, 2) : ''; }
+function duration() {
+  const d = state.project.docs, v = $('player');
+  const words = (d.transcript && d.transcript.words) || [];
+  return Math.max(1, Number.isFinite(v.duration) ? v.duration : 0, words.length ? words[words.length - 1].end : 0, (d['short-props'] || {}).durationSeconds || 0, (d['long-props'] || {}).durationSeconds || 0);
+}
+function rows(track) {
+  const d = state.project.docs;
+  if (track.key === 'words') return ((d.transcript || {}).words || []).map((w) => ({start: w.start, end: w.end, label: w.text}));
+  const doc = d[track.doc]; if (!doc) return [];
+  return (doc[track.list] || []).map((x, i, all) => ({start: Number(x.start), end: x.end !== undefined ? Number(x.end) : (all[i + 1] ? Number(all[i + 1].start) : Number(x.start) + 3), approved: x.approved, raw: x,
+    label: x.reason || x.title || x.id || (x.scene && (x.scene.title || x.scene.id)) || track.label, detail: x.text || x.transcript || ''}));
+}
+function draw() {
+  const t = $('timeline'), W = t.clientWidth || 900, D = duration(), left = 86, rowH = 36;
+  t.replaceChildren(); t.setAttribute('viewBox', `0 0 ${W} 230`);
+  const x = (s) => left + (s / D) * (W - left - 12);
+  for (let s = 0; s <= D; s += Math.max(1, Math.ceil(D / 12))) { t.append(svg('line', {x1: x(s), x2: x(s), y1: 18, y2: 210, stroke: '#273149'})); const tx = svg('text', {x: x(s) + 3, y: 14, fill: '#93a0b8', 'font-size': 10}); tx.textContent = fmt(s); t.append(tx); }
+  TRACKS.forEach((track, r) => {
+    const y = 24 + r * rowH;
+    const lab = svg('text', {x: 8, y: y + 18, fill: state.focus === track.key ? '#f59e0b' : '#93a0b8', 'font-size': 12, 'font-weight': 700, style: 'cursor:pointer'}); lab.textContent = track.label;
+    if (track.doc) lab.addEventListener('click', (e) => { e.stopPropagation(); state.focus = track.key; state.selected = -1; draw(); list(); });
+    t.append(lab);
+    rows(track).forEach((it, i) => {
+      const on = state.focus === track.key && state.selected === i;
+      const rect = svg('rect', {x: x(it.start), y: y + 4, width: Math.max(2, x(it.end) - x(it.start)), height: rowH - 12, rx: 4, fill: track.key === 'words' || it.approved !== false ? track.color : 'transparent', stroke: on ? '#fff' : track.color, 'stroke-width': on ? 2.5 : 1.2, opacity: track.key === 'words' ? 0.55 : 0.95});
+      const tip = svg('title'); tip.textContent = `${it.label} ${fmt(it.start)} to ${fmt(it.end)}`; rect.append(tip);
+      if (track.doc) rect.addEventListener('click', (e) => { e.stopPropagation(); state.focus = track.key; state.selected = i; seek(it.start); draw(); list(); });
+      t.append(rect);
+    });
+  });
+  const head = svg('line', {id: 'playhead', x1: x($('player').currentTime || 0), x2: x($('player').currentTime || 0), y1: 18, y2: 212, stroke: '#fff', 'stroke-width': 2}); t.append(head);
+  t.onclick = (e) => { const b = t.getBoundingClientRect(); seek(Math.max(0, ((e.clientX - b.left) * (W / b.width) - left) / (W - left - 12)) * D); };
+  const lg = $('legend'); lg.replaceChildren(el('span', {textContent: 'Filled = approved. Outline = waiting for review. Click a track name to list its items; click the timeline to seek.'}));
+}
+function seek(s) { const v = $('player'); if (v.src) v.currentTime = s; }
+function list() {
+  const track = TRACKS.find((t) => t.key === state.focus), doc = state.project.docs[track.doc], box = $('items');
+  $('listTitle').textContent = track.label; box.replaceChildren();
+  const btn = $('approvePlan');
+  btn.hidden = !doc || doc.approved === undefined;
+  if (doc) { btn.textContent = doc.approved === true ? 'Plan approved' : 'Approve plan'; btn.className = doc.approved === true ? '' : 'primary'; btn.onclick = guard(async () => { doc.approved = doc.approved !== true; await save(track.doc); }); }
+  const items = rows(track);
+  if (!items.length) return box.append(el('div', {className: 'muted', textContent: doc ? 'Nothing in this document.' : 'No ' + track.doc + ' saved for this project yet.'}));
+  items.forEach((it, i) => {
+    const row = el('div', {className: 'item' + (i === state.selected ? ' on' : ''), onclick: () => { state.selected = i; seek(it.start); draw(); list(); }});
+    const head = el('div', {className: 'row', style: 'justify-content:space-between'}, el('strong', {textContent: it.label}));
+    if (it.approved !== undefined) head.append(el('button', {className: 'pill ' + (it.approved ? 'yes' : 'no'), textContent: it.approved ? 'Approved' : 'Approve', onclick: guard(async (e) => { e.stopPropagation(); it.raw.approved = !it.raw.approved; await save(track.doc); })}));
+    row.append(head, el('small', {textContent: fmt(it.start) + ' to ' + fmt(it.end) + (it.detail ? '  ·  ' + it.detail : '')}));
+    box.append(row);
+  });
+}
+async function save(doc, data) {
+  await api('/api/projects/' + state.project.id + '/docs/' + doc, data || state.project.docs[doc]);
+  flash('Saved ' + doc + '. The previous version is in history.');
+  await openProject(state.project.id);
+}
+async function pollJobs() {
+  const {jobs} = await api('/api/jobs'), box = $('jobs'); box.replaceChildren();
+  if (!jobs.length) box.append(el('span', {className: 'muted', textContent: 'No renders yet.'}));
+  jobs.slice().reverse().forEach((j) => {
+    const row = el('div', {className: 'item', style: 'cursor:default'}, el('strong', {textContent: j.project + ' · ' + j.composition}), el('small', {textContent: j.status + (j.status === 'failed' && j.log ? ': ' + j.log.slice(-160) : '')}));
+    if (j.status === 'done') row.append(el('a', {href: '/' + j.output, textContent: 'Open ' + j.output, target: '_blank', style: 'color:var(--accent)'}));
+    box.append(row);
+  });
+  clearTimeout(pollJobs.t);
+  if (jobs.some((j) => j.status === 'queued' || j.status === 'running')) pollJobs.t = setTimeout(guard(pollJobs), 2500);
+}
+$('create').onclick = guard(async () => { const p = await api('/api/projects', {name: $('newName').value, source: $('newSource').value}); $('newName').value = ''; await openProject(p.id); });
+$('docType').onchange = showDoc;
+$('docFile').onchange = async (e) => { const f = e.target.files[0]; if (f) $('docText').value = await f.text(); };
+$('docSave').onclick = guard(async () => { let data; try { data = JSON.parse($('docText').value); } catch (e) { throw new Error('That is not valid JSON: ' + e.message); } await save($('docType').value, data); });
+$('player').addEventListener('timeupdate', () => { const h = $('playhead'); if (!h) return; const t = $('timeline'), W = t.clientWidth || 900, x = 86 + ($('player').currentTime / duration()) * (W - 98); h.setAttribute('x1', x); h.setAttribute('x2', x); });
+$('player').addEventListener('loadedmetadata', draw);
+window.addEventListener('resize', () => state.project && draw());
+guard(async () => { await loadProjects(); const id = decodeURIComponent(location.hash.slice(1)); if (id) await openProject(id); })(); guard(pollJobs)();
+</script>
+</body>
+</html>

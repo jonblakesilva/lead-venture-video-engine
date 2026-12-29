@@ -1,0 +1,640 @@
+[
+  {
+    "id": "revenue-counter",
+    "name": "Revenue counter",
+    "category": "Sales",
+    "purpose": "Count up to one headline number over a trend line.",
+    "frames": 110,
+    "sample": {
+      "title": "Monthly revenue",
+      "metric": 48000,
+      "prefix": "$",
+      "subtitle": "Example data. Replace with approved numbers.",
+      "values": [
+        12,
+        15,
+        14,
+        22,
+        27,
+        35,
+        48
+      ]
+    }
+  },
+  {
+    "id": "lead-funnel",
+    "name": "Lead funnel",
+    "category": "Sales",
+    "purpose": "Show how volume narrows from first touch to booked job.",
+    "frames": 110,
+    "sample": {
+      "title": "Where leads go",
+      "items": [
+        "Visitors",
+        "Leads",
+        "Quotes",
+        "Booked"
+      ],
+      "values": [
+        1000,
+        120,
+        60,
+        24
+      ]
+    }
+  },
+  {
+    "id": "roi-calculator",
+    "name": "ROI calculator",
+    "category": "Sales",
+    "purpose": "Turn a cost and a return into one ROI figure.",
+    "frames": 130,
+    "sample": {
+      "title": "Return on investment",
+      "labels": [
+        "Invested",
+        "Returned"
+      ],
+      "values": [
+        1500,
+        18000
+      ],
+      "prefix": "$",
+      "subtitle": "Example data. Replace with approved numbers."
+    }
+  },
+  {
+    "id": "before-and-after",
+    "name": "Before and after",
+    "category": "Sales",
+    "purpose": "Compare one metric before and after a change.",
+    "frames": 120,
+    "sample": {
+      "title": "Reviews before and after",
+      "labels": [
+        "Before",
+        "After"
+      ],
+      "values": [
+        20,
+        60
+      ],
+      "subtitle": "more reviews (example)"
+    }
+  },
+  {
+    "id": "pricing-comparison",
+    "name": "Pricing comparison",
+    "category": "Sales",
+    "purpose": "Lay plans side by side and lift the recommended one.",
+    "frames": 120,
+    "sample": {
+      "title": "Pick your plan",
+      "labels": [
+        "Starter",
+        "Growth",
+        "Pro"
+      ],
+      "values": [
+        49,
+        99,
+        199
+      ],
+      "items": [
+        "Website",
+        "Hosting",
+        "Review requests",
+        "Missed call text back",
+        "Reactivation campaigns",
+        "Ad templates"
+      ]
+    }
+  },
+  {
+    "id": "case-study",
+    "name": "Case study",
+    "category": "Sales",
+    "purpose": "Summarize a client result with up to three figures.",
+    "frames": 130,
+    "sample": {
+      "title": "Example client",
+      "subtitle": "Example industry, example city",
+      "labels": [
+        "Starting reviews",
+        "Reviews now",
+        "Days"
+      ],
+      "values": [
+        20,
+        60,
+        90
+      ],
+      "quote": "Example data. Replace with approved numbers."
+    }
+  },
+  {
+    "id": "review-popup",
+    "name": "Review popup",
+    "category": "Sales",
+    "purpose": "Present one real, approved customer review.",
+    "frames": 120,
+    "sample": {
+      "title": "Customer review",
+      "quote": "Example review text. Replace with a real, approved customer review.",
+      "author": "Example Customer",
+      "metric": 5
+    }
+  },
+  {
+    "id": "offer-reveal",
+    "name": "Offer reveal",
+    "category": "Sales",
+    "purpose": "Stack the value, strike the total and land the price.",
+    "frames": 150,
+    "sample": {
+      "title": "What you get",
+      "items": [
+        "Custom website",
+        "Review system",
+        "Reactivation campaign"
+      ],
+      "values": [
+        1000,
+        500,
+        500
+      ],
+      "metric": 199,
+      "suffix": "/mo",
+      "subtitle": "Example data. Replace with approved numbers."
+    }
+  },
+  {
+    "id": "browser-mockup",
+    "name": "Browser mockup",
+    "category": "Software",
+    "purpose": "Type an address, load a page and click the button.",
+    "frames": 120,
+    "sample": {
+      "title": "Tree service you can trust",
+      "url": "example.com",
+      "subtitle": "Get a free quote",
+      "items": [
+        "Licensed and insured",
+        "Same week estimates"
+      ]
+    }
+  },
+  {
+    "id": "crm-dashboard",
+    "name": "CRM dashboard",
+    "category": "Software",
+    "purpose": "Move a deal across a pipeline while totals count up.",
+    "frames": 120,
+    "sample": {
+      "title": "Your pipeline",
+      "labels": [
+        "New",
+        "Quoted",
+        "Booked"
+      ],
+      "values": [
+        12,
+        7,
+        4
+      ],
+      "items": [
+        "New lead: example job"
+      ]
+    }
+  },
+  {
+    "id": "ai-chat",
+    "name": "AI chat",
+    "category": "Software",
+    "purpose": "Play a short question and answer exchange.",
+    "frames": 150,
+    "sample": {
+      "title": "Website chat",
+      "items": [
+        "Do you offer free estimates?",
+        "Yes. Most estimates are free and take about 15 minutes. Want me to book one?",
+        "Book a time",
+        "Call instead"
+      ]
+    }
+  },
+  {
+    "id": "workflow-diagram",
+    "name": "Workflow diagram",
+    "category": "Software",
+    "purpose": "Walk through connected steps with a travelling pulse.",
+    "frames": 130,
+    "sample": {
+      "title": "How it works",
+      "items": [
+        "Lead fills out the form",
+        "Text goes out in seconds",
+        "Job gets booked",
+        "Review request is sent"
+      ]
+    }
+  },
+  {
+    "id": "website-showcase",
+    "name": "Website showcase",
+    "category": "Software",
+    "purpose": "Scroll a page inside a tilted browser frame.",
+    "frames": 130,
+    "sample": {
+      "title": "The new site",
+      "url": "example.com",
+      "items": [
+        "Services",
+        "Service areas",
+        "Reviews",
+        "Get a quote",
+        "Contact"
+      ]
+    }
+  },
+  {
+    "id": "typing-animation",
+    "name": "Typing animation",
+    "category": "Software",
+    "purpose": "Type one line and highlight the key phrase.",
+    "frames": 120,
+    "sample": {
+      "title": "Speed to lead wins the job.",
+      "keyword": "Speed to lead",
+      "subtitle": "Answer first and you usually get the work."
+    }
+  },
+  {
+    "id": "code-reveal",
+    "name": "Code reveal",
+    "category": "Software",
+    "purpose": "Reveal code line by line and highlight one line.",
+    "frames": 140,
+    "sample": {
+      "title": "automation.js",
+      "metric": 4,
+      "code": "// When a call is missed\non('missed_call', async (lead) => {\n  await wait('30s');\n  await sms(lead, 'Sorry we missed you!');\n  await notify('owner', lead);\n});"
+    }
+  },
+  {
+    "id": "notification",
+    "name": "Notification",
+    "category": "Software",
+    "purpose": "Stack incoming alerts with a ringing bell.",
+    "frames": 120,
+    "sample": {
+      "title": "New activity",
+      "items": [
+        "New lead from your website",
+        "5-star review received",
+        "Estimate accepted"
+      ],
+      "labels": [
+        "Just now",
+        "2 min ago",
+        "8 min ago"
+      ]
+    }
+  },
+  {
+    "id": "numbered-list",
+    "name": "Numbered list",
+    "category": "Education",
+    "purpose": "Step through numbered points one at a time.",
+    "frames": 120,
+    "sample": {
+      "title": "Three things to fix first",
+      "items": [
+        "Your Google Business Profile",
+        "Your response time",
+        "Your review count"
+      ]
+    }
+  },
+  {
+    "id": "bar-chart",
+    "name": "Bar chart",
+    "category": "Education",
+    "purpose": "Compare up to five sourced values.",
+    "frames": 120,
+    "sample": {
+      "title": "Leads by source",
+      "labels": [
+        "Search",
+        "Maps",
+        "Referral",
+        "Social"
+      ],
+      "values": [
+        42,
+        31,
+        18,
+        9
+      ],
+      "subtitle": "example data"
+    }
+  },
+  {
+    "id": "step-guide",
+    "name": "Step guide",
+    "category": "Education",
+    "purpose": "Show one large step at a time on a progress rail.",
+    "frames": 150,
+    "sample": {
+      "title": "Set it up",
+      "items": [
+        "Claim your profile",
+        "Add your services",
+        "Ask for reviews",
+        "Post every week"
+      ]
+    }
+  },
+  {
+    "id": "comparison-table",
+    "name": "Comparison table",
+    "category": "Education",
+    "purpose": "Compare two options row by row.",
+    "frames": 130,
+    "sample": {
+      "title": "Do it yourself or done for you",
+      "labels": [
+        "DIY",
+        "Done for you"
+      ],
+      "items": [
+        "Website|no|yes",
+        "Review requests|no|yes",
+        "Time needed|10 hrs|0 hrs",
+        "Follow up texts|no|yes"
+      ]
+    }
+  },
+  {
+    "id": "myth-vs-fact",
+    "name": "Myth vs fact",
+    "category": "Education",
+    "purpose": "Stamp out a myth and flip to the fact.",
+    "frames": 120,
+    "sample": {
+      "items": [
+        "You need a big ad budget to get leads.",
+        "Most local jobs start with a search and a fast reply."
+      ],
+      "labels": [
+        "Myth",
+        "Fact"
+      ]
+    }
+  },
+  {
+    "id": "whiteboard",
+    "name": "Whiteboard",
+    "category": "Education",
+    "purpose": "Sketch an idea with marker strokes on a light board.",
+    "frames": 130,
+    "sample": {
+      "title": "The simple plan",
+      "items": [
+        "Get found",
+        "Get the call",
+        "Get the review"
+      ],
+      "keyword": "Repeat"
+    }
+  },
+  {
+    "id": "quote",
+    "name": "Quote",
+    "category": "Education",
+    "purpose": "Set an exact, approved quote large.",
+    "frames": 120,
+    "sample": {
+      "quote": "Example quote. Replace with exact words from an approved transcript.",
+      "author": "Speaker name",
+      "subtitle": "Source"
+    }
+  },
+  {
+    "id": "checklist",
+    "name": "Checklist",
+    "category": "Education",
+    "purpose": "Tick items off against a progress bar.",
+    "frames": 130,
+    "sample": {
+      "title": "Before you run ads",
+      "items": [
+        "Website loads fast",
+        "Reviews are recent",
+        "Phone gets answered",
+        "Tracking is on"
+      ]
+    }
+  },
+  {
+    "id": "split-screen",
+    "name": "Split screen",
+    "category": "Speaker",
+    "purpose": "Graphics above, speaker below.",
+    "frames": 120,
+    "sample": {
+      "title": "Three places leads leak",
+      "items": [
+        "Missed calls",
+        "Slow replies",
+        "No follow up"
+      ]
+    }
+  },
+  {
+    "id": "push-in",
+    "name": "Push in",
+    "category": "Speaker",
+    "purpose": "Slow push that snaps tighter on the key line.",
+    "frames": 120,
+    "sample": {
+      "title": "This is the part that matters."
+    }
+  },
+  {
+    "id": "kinetic-captions",
+    "name": "Kinetic captions",
+    "category": "Speaker",
+    "purpose": "One large word at a time over the speaker.",
+    "frames": 120,
+    "sample": {
+      "title": "Answer the phone and win the job."
+    }
+  },
+  {
+    "id": "background-blur",
+    "name": "Background blur",
+    "category": "Speaker",
+    "purpose": "Sharp frame over a blurred copy of itself.",
+    "frames": 110,
+    "sample": {
+      "title": "Watch this part"
+    }
+  },
+  {
+    "id": "floating-graphics",
+    "name": "Floating graphics",
+    "category": "Speaker",
+    "purpose": "Labels float around the speaker.",
+    "frames": 120,
+    "sample": {
+      "items": [
+        "Website",
+        "Reviews",
+        "Reactivation",
+        "Ads"
+      ]
+    }
+  },
+  {
+    "id": "full-screen",
+    "name": "Full screen",
+    "category": "Speaker",
+    "purpose": "Full-frame statement as an attention reset.",
+    "frames": 110,
+    "sample": {
+      "title": "Stop guessing.",
+      "subtitle": "Track every lead."
+    }
+  },
+  {
+    "id": "lower-third",
+    "name": "Lower third",
+    "category": "Speaker",
+    "purpose": "Name and title bar.",
+    "frames": 120,
+    "sample": {
+      "title": "Speaker Name",
+      "subtitle": "Title, Company"
+    }
+  },
+  {
+    "id": "picture-in-picture",
+    "name": "Picture in picture",
+    "category": "Speaker",
+    "purpose": "Speaker shrinks to a bubble beside the lesson.",
+    "frames": 130,
+    "sample": {
+      "title": "What to do next",
+      "items": [
+        "Check your profile",
+        "Reply in five minutes",
+        "Ask every customer"
+      ]
+    }
+  },
+  {
+    "id": "comment-keyword",
+    "name": "Comment keyword",
+    "category": "Conversion",
+    "purpose": "Ask viewers to comment one word.",
+    "frames": 120,
+    "sample": {
+      "title": "Want the checklist?",
+      "keyword": "CHECKLIST",
+      "subtitle": "Comment the word below"
+    }
+  },
+  {
+    "id": "follow-prompt",
+    "name": "Follow prompt",
+    "category": "Conversion",
+    "purpose": "Profile ring and a follow button press.",
+    "frames": 110,
+    "sample": {
+      "title": "@yourhandle",
+      "subtitle": "Follow for more"
+    }
+  },
+  {
+    "id": "resource-reveal",
+    "name": "Resource reveal",
+    "category": "Conversion",
+    "purpose": "Slide a free resource out of a tray.",
+    "frames": 120,
+    "sample": {
+      "title": "Local lead checklist",
+      "subtitle": "Free download",
+      "items": [
+        "Profile",
+        "Reviews",
+        "Website",
+        "Follow up",
+        "Tracking"
+      ]
+    }
+  },
+  {
+    "id": "book-showcase",
+    "name": "Book showcase",
+    "category": "Conversion",
+    "purpose": "Turn a book in 3D toward the viewer.",
+    "frames": 120,
+    "sample": {
+      "title": "Your Book Title",
+      "author": "Author Name",
+      "subtitle": "Now available"
+    }
+  },
+  {
+    "id": "countdown",
+    "name": "Countdown",
+    "category": "Conversion",
+    "purpose": "Count down seconds on a draining ring.",
+    "frames": 150,
+    "sample": {
+      "title": "Starts in",
+      "metric": 5,
+      "subtitle": "Get ready"
+    }
+  },
+  {
+    "id": "affiliate-offer",
+    "name": "Affiliate offer",
+    "category": "Conversion",
+    "purpose": "Product, discount code and a visible disclosure.",
+    "frames": 130,
+    "sample": {
+      "title": "Example Tool",
+      "metric": 20,
+      "keyword": "SAVE20",
+      "items": [
+        "What it does well",
+        "Who it is for"
+      ],
+      "subtitle": "Affiliate link. I may earn a commission."
+    }
+  },
+  {
+    "id": "qr-reveal",
+    "name": "QR reveal",
+    "category": "Conversion",
+    "purpose": "Assemble a scannable QR code for a link.",
+    "frames": 130,
+    "sample": {
+      "title": "Scan to get the guide",
+      "url": "https://example.com/guide"
+    }
+  },
+  {
+    "id": "branded-outro",
+    "name": "Branded outro",
+    "category": "Conversion",
+    "purpose": "End card with brand name, call to action and link.",
+    "frames": 110,
+    "sample": {
+      "subtitle": "Tell a better story.",
+      "url": "example.com"
+    }
+  }
+]

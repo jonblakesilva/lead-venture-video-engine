@@ -7,6 +7,7 @@ out=Path(a.output);out.mkdir(parents=True,exist_ok=True)
 cap=cv2.VideoCapture(a.video);fps=cap.get(cv2.CAP_PROP_FPS);frames=cap.get(cv2.CAP_PROP_FRAME_COUNT)
 if not cap.isOpened() or fps<=0:raise ValueError('Cannot open video')
 det=cv2.CascadeClassifier(cv2.data.haarcascades+'haarcascade_frontalface_default.xml');rows=[];t=0
+if det.empty():raise SystemExit('OpenCV face detector files are missing. Install the pinned version: pip install -r requirements-media.txt')
 while t<frames/fps and len(rows)<a.limit:
  cap.set(cv2.CAP_PROP_POS_MSEC,t*1000);ok,im=cap.read()
  if not ok:break

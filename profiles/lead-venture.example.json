@@ -1,18 +1,19 @@
 {
   "id": "lead-venture",
-  "name": "Lead Venture",
+  "name": "The Lead Venture",
   "verified": false,
   "colors": {
-    "background": "#101827",
+    "background": "#111827",
     "foreground": "#ffffff",
-    "accent": "#35e0b0",
-    "muted": "#aab8cc"
+    "accent": "#f59e0b",
+    "muted": "#9aa7bd"
   },
   "fonts": {
-    "heading": "Arial",
-    "body": "Arial"
+    "heading": "Inter",
+    "body": "Inter",
+    "mono": "JetBrains Mono"
   },
   "logo": null,
   "cta": "Tell a better story.",
-  "notes": "Provisional palette; replace with approved brand assets."
+  "notes": "Navy background from theleadventure.com theme color; amber accent approximates the brand orange. Confirm exact hex values and logo before publishing."
 }

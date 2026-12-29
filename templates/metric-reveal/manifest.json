@@ -1,0 +1,16 @@
+{
+  "id": "metric-reveal",
+  "name": "Metric reveal",
+  "renderer": "remotion",
+  "composition": "Scene-revenue-counter",
+  "source": "This repository",
+  "license": "Same terms as this repository",
+  "reviewed": true,
+  "defaults": {
+    "title": "Your metric",
+    "metric": 0,
+    "prefix": "",
+    "suffix": "",
+    "subtitle": "Replace with an approved number and its source."
+  }
+}

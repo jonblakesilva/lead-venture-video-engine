@@ -1,4 +1,4 @@
-import argparse,json,re
+import argparse,json
 from pathlib import Path
 from PIL import Image,ImageDraw,ImageFont,ImageOps
 p=argparse.ArgumentParser();p.add_argument('plan');p.add_argument('brand');p.add_argument('output');p.add_argument('--font',required=True);a=p.parse_args()
@@ -20,7 +20,7 @@ def fit(d,text,width,height,maxsize):
 for i,s in enumerate(slides):
  bg,fg,ac=c['background'],c['foreground'],c['accent']
  if style in ['notebook','minimal']:bg,fg,ac='#f5f2eb','#181818','#555555'
- if style=='bold' and i%2==0:bg,fg=ac,bg
+ if style=='bold' and i%2==0:bg,fg,ac=ac,bg,bg
  im=Image.new('RGB',(1080,1350),bg);d=ImageDraw.Draw(im);top=220;body_limit=1170
  if style=='photo' and s.get('photo') and s.get('photo_approved') is True:
   path=(root/s['photo']).resolve()

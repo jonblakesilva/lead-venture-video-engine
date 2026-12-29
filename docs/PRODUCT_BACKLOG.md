@@ -1,12 +1,9 @@
 # Product backlog
-- Local dashboard: import, preview, timeline, approve, render; local-only by default.
-- Content multiplier: grounded titles, posts, emails and chapters via any agent.
-- Speaker tracking: evaluate local face detection and diarization; manual override required.
-- Template importer: validate manifest and license; never execute untrusted code automatically.
-- Cost tracker: log actual provider usage and user-supplied rates, distinguish estimates.
-- Sound library: licensed assets and attribution manifest.
-- Project history: versioned local edit plans, no private footage in Git.
-- Thumbnail designer: branded text and layout variants beyond still extraction.
-- HyperFrames adapter: pin and verify official CLI.
-- 40 distinct motion templates and real GIF previews.
-- End-to-end tests on authorized sample footage.
+Not built. See IMPLEMENTATION_CHECKLIST.md for what exists.
+- Bad take detection by meaning, not just matching words
+- Drag editing in the dashboard
+- Speaker diarization built in (multicam.py accepts a diarization file today)
+- Direct platform connectors for creator research, where terms allow it
+- Direct HeyGen, Tella and Riverside imports (use exported files today)
+- Noise removal
+- Separate white label repository

@@ -1,14 +1,79 @@
-import {LongVideo,longDefaults} from './LongVideo';
-import {Short, defaults} from './Short';
-import {Scene} from './scenes';
-import {catalog} from './catalog';
 import React from 'react';
-import {AbsoluteFill, Composition, registerRoot, useCurrentFrame, useVideoConfig, interpolate, spring, Sequence, OffthreadVideo, staticFile} from 'remotion';
-import {brand} from './brand';
-type Props={video?:string};
-const Card:React.FC<{title:string; children:React.ReactNode}>=({title,children})=>{const f=useCurrentFrame();const {fps}=useVideoConfig();const s=spring({frame:f,fps});return <div style={{padding:70,borderRadius:40,background:'#202d40',transform:'translateY('+((1-s)*80)+'px)',opacity:Math.min(1,s)}}><div style={{fontSize:54,color:brand.accent,fontWeight:800,marginBottom:40}}>{title}</div>{children}</div>};
-const Metric=()=>{const f=useCurrentFrame();return <Card title="MAKE EVERY VIDEO COUNT"><div style={{fontSize:150,fontWeight:900}}>{Math.round(interpolate(f,[0,60],[0,40],{extrapolateRight:'clamp'}))}</div><div style={{fontSize:55}}>videos per month</div><div style={{fontSize:30,color:brand.muted}}>Example production goal</div></Card>};
-const List=()=>{const f=useCurrentFrame();return <Card title="THE WORKFLOW">{['Record your message','Show the key idea','Render and review'].map((x,i)=><div key={x} style={{fontSize:52,marginBottom:40,opacity:interpolate(f,[i*15,i*15+12],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'})}}><span style={{color:brand.accent}}>{i+1}.</span> {x}</div>)}</Card>};
-const CTA=()=> <Card title="READY TO CREATE?"><div style={{fontSize:85,fontWeight:900}}>Tell a better story.</div><div style={{fontSize:45,marginTop:40}}>One scene at a time.</div></Card>;
-const Demo:React.FC<Props>=({video})=><AbsoluteFill style={{background:brand.background,color:brand.foreground,fontFamily:brand.font,padding:64}}><div style={{fontSize:36,letterSpacing:4,color:brand.accent,marginBottom:60}}>{brand.name.toUpperCase()}</div><div style={{position:'relative',height:900}}><Sequence durationInFrames={120}><Metric/></Sequence><Sequence from={120} durationInFrames={120}><List/></Sequence><Sequence from={240} durationInFrames={120}><CTA/></Sequence></div><div style={{height:620,borderRadius:36,overflow:'hidden',background:'#202d40',display:'flex',alignItems:'center',justifyContent:'center',fontSize:48}}>{video?<OffthreadVideo src={staticFile(video)} style={{width:'100%',height:'100%',objectFit:'cover'}}/>:'YOUR FOOTAGE HERE'}</div></AbsoluteFill>;
-registerRoot(()=> <>{[{id:'LongHD',width:1920,height:1080},{id:'Long4K',width:3840,height:2160}].map(p=><Composition key={p.id} {...p} component={LongVideo} durationInFrames={360} fps={30} defaultProps={longDefaults} calculateMetadata={({props})=>({durationInFrames:Math.max(1,Math.ceil(props.durationSeconds*30))})}/>)}<Composition id="Short" component={Short} durationInFrames={360} fps={30} width={1080} height={1920} defaultProps={defaults} calculateMetadata={({props})=>({durationInFrames:Math.max(1,Math.ceil(props.durationSeconds*30))})}/><Composition id="Demo" component={Demo} durationInFrames={360} fps={30} width={1080} height={1920} defaultProps={{video:''}}/>{catalog.filter(s=>s.status!=='planned').map(s=><Composition key={s.id} id={'Scene-'+s.id} component={Scene} durationInFrames={120} fps={30} width={1080} height={1920} defaultProps={{title:s.name,layout:s.layout,items:['Example point one','Example point two'],values:[30,70],metric:40}}/>)}</>);
+import {AbsoluteFill, Composition, Sequence, Series, registerRoot} from 'remotion';
+import {BrandContext, brand} from './brand';
+import {ensureFonts} from './fonts';
+import {LongProps, LongVideo, longDefaults} from './LongVideo';
+import {Scene, catalog} from './scenes';
+import {SceneData} from './scenes/types';
+import {Short, ShortProps, defaults} from './Short';
+
+const FPS = 30;
+const byDuration = <T extends {durationSeconds: number}>({props}: {props: T}) => ({durationInFrames: Math.max(1, Math.ceil(props.durationSeconds * FPS))});
+
+const Preview: React.FC<SceneData> = (props) => {
+  ensureFonts();
+  return (
+    <BrandContext.Provider value={brand}>
+      <AbsoluteFill style={{background: brand.background}}><Scene {...props} /></AbsoluteFill>
+    </BrandContext.Provider>
+  );
+};
+
+/** Short reel of scenes. Needs no footage, so it doubles as the render smoke test. */
+const reel = ['typing-animation', 'revenue-counter', 'workflow-diagram', 'checklist', 'branded-outro'].map((id) => catalog.find((s) => s.id === id)!);
+const Demo: React.FC = () => {
+  ensureFonts();
+  return (
+    <BrandContext.Provider value={brand}>
+      <AbsoluteFill style={{background: brand.background}}>
+        <Series>
+          {reel.map((s) => (
+            <Series.Sequence key={s.id} durationInFrames={s.frames}><Scene id={s.id} {...s.sample} /></Series.Sequence>
+          ))}
+        </Series>
+      </AbsoluteFill>
+    </BrandContext.Provider>
+  );
+};
+/** Every scene back to back, used for README previews and visual review. */
+const Catalog: React.FC = () => {
+  ensureFonts();
+  let at = 0;
+  return (
+    <BrandContext.Provider value={brand}>
+      <AbsoluteFill style={{background: brand.background}}>
+        {catalog.map((s) => {
+          const from = at;
+          at += s.frames;
+          return <Sequence key={s.id} from={from} durationInFrames={s.frames}><Scene id={s.id} {...s.sample} /></Sequence>;
+        })}
+      </AbsoluteFill>
+    </BrandContext.Provider>
+  );
+};
+
+const shorts = [
+  {id: 'Short', width: 1080, height: 1920},
+  {id: 'Square', width: 1080, height: 1080},
+  {id: 'Landscape', width: 1920, height: 1080},
+];
+const longs = [
+  {id: 'LongHD', width: 1920, height: 1080},
+  {id: 'Long4K', width: 3840, height: 2160},
+];
+
+registerRoot(() => (
+  <>
+    {longs.map((p) => (
+      <Composition key={p.id} {...p} component={LongVideo} durationInFrames={360} fps={FPS} defaultProps={longDefaults} calculateMetadata={byDuration<LongProps>} />
+    ))}
+    {shorts.map((p) => (
+      <Composition key={p.id} {...p} component={Short} durationInFrames={360} fps={FPS} defaultProps={defaults} calculateMetadata={byDuration<ShortProps>} />
+    ))}
+    <Composition id="Demo" component={Demo} durationInFrames={reel.reduce((s, x) => s + x.frames, 0)} fps={FPS} width={1080} height={1920} />
+    <Composition id="Catalog" component={Catalog} durationInFrames={catalog.reduce((s, x) => s + x.frames, 0)} fps={FPS} width={1080} height={1080} />
+    {catalog.map((s) => (
+      <Composition key={s.id} id={'Scene-' + s.id} component={Preview} durationInFrames={s.frames} fps={FPS} width={1080} height={1920} defaultProps={{id: s.id, ...s.sample} as SceneData} />
+    ))}
+  </>
+));

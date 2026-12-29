@@ -1,4 +1,4 @@
-import {readFileSync,mkdirSync,writeFileSync,renameSync,existsSync,statSync} from 'node:fs';
+import {readFileSync,mkdirSync,writeFileSync,renameSync,existsSync,statSync,rmSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
@@ -16,7 +16,10 @@ for(const j of jobs){
  if(state.jobs[j.name]?.status==='success'&&existsSync(dest)&&statSync(dest).size>0)continue;
  if(existsSync(dest)){state.jobs[j.name]={status:'conflict',message:'Existing output; move it before retry'};save();continue;}
  state.jobs[j.name]={status:'running'};save();
- const r=spawnSync(process.platform==='win32'?'npx.cmd':'npx',['remotion','render','src/index.tsx',j.composition||'Demo',tmp,'--props='+JSON.stringify(j.props||{}),'--overwrite'],{stdio:'inherit',timeout:1800000});
+ // Props go through a file: long word lists overflow the command line and inline JSON breaks on Windows.
+ const propsFile=path.join('out',j.name+'.props.json');writeFileSync(propsFile,JSON.stringify(j.props||{}));
+ const r=spawnSync(process.platform==='win32'?'npx.cmd':'npx',['remotion','render','src/index.tsx',j.composition||'Demo',tmp,'--props='+propsFile,'--overwrite'],{stdio:'inherit',timeout:1800000,shell:process.platform==='win32'});
+ rmSync(propsFile,{force:true});
  if(r.status===0&&existsSync(tmp)&&statSync(tmp).size>0){renameSync(tmp,dest);state.jobs[j.name]={status:'success',output:dest};}
  else state.jobs[j.name]={status:'failed',exitCode:r.status,error:r.error?.message||null};
  save();

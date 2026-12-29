@@ -1,0 +1,11 @@
+{
+  "approved": false,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "scenes": [
+    {"duration": 3, "title": "Three places leads leak", "items": ["Missed calls", "Slow replies", "No follow up"]},
+    {"duration": 3, "title": "Example result", "metric": 40, "suffix": "%", "subtitle": "Example data. Replace with an approved number."},
+    {"duration": 2.5, "title": "Tell a better story.", "subtitle": "example.com"}
+  ]
+}

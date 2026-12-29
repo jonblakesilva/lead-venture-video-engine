@@ -12,14 +12,13 @@ Inspired by Riverside Magic Clips, OpusClip and Descript. These are product refe
 7. Re-transcribe each clip and apply branded Remotion scenes, captions and vertical framing.
 8. Review every clip before publishing.
 
-Candidate windows are heuristic, not AI-selected viral moments. Source-aspect exports preserve framing; automatic face tracking and vertical reframing remain planned.
+Candidate windows are heuristic, not AI-selected viral moments. Source-aspect exports preserve framing; reframe to vertical with track_speaker.py and the Short composition.
 
 ## Roadmap
-- Speaker diarization and active speaker framing
-- Multi-camera and screen-share layouts
+- Built-in speaker diarization
+- Screen-share layouts
 - Topic and chapter detection
 - Semantic highlight selection and duplicate detection
 - Hook suggestions, titles and social descriptions
-- Vertical crop tracking and caption safe zones
 - Brand-aware B-roll and animated explanations
 - Batch review, export and optional publishing adapters

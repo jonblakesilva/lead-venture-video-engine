@@ -1,0 +1,16 @@
+{
+  "id": "lead-venture",
+  "name": "The Lead Venture",
+  "colors": {
+    "background": "#111827",
+    "foreground": "#ffffff",
+    "accent": "#f59e0b",
+    "muted": "#9aa7bd"
+  },
+  "fonts": {
+    "heading": "Inter",
+    "body": "Inter",
+    "mono": "JetBrains Mono"
+  },
+  "cta": "Tell a better story."
+}

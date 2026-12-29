@@ -15,3 +15,8 @@ clips.json
 jobs.json
 
 long-props.json
+
+projects/
+templates/installed/
+*.pyc
+.DS_Store

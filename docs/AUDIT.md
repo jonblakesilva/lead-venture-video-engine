@@ -1,11 +1,23 @@
-# Static audit
-Reviewed current index, captions, batch runner, brand profile, prepare_short, requirements and checklist. Not an executed integration audit.
-- Critical: CI currently needs explicit verification of Short and Long compositions, not just Demo. Add render smoke tests and check results.
-- High: captions use a fixed 320px bottom margin even for landscape; needs responsive layout and gap handling.
-- High: batch runner stops on first failure and has no resume or per-job status; add durable report.
-- High: Pillow missing from requirements; add dependency.
-- High: brand profile provisional, fonts not bundled; confirm assets and license.
-- Medium: variations are presets, not independently planned edits; graphics absent unless supplied.
-- Medium: quote and carousel renderers need real text-fit, contrast and photo crop tests.
-- Medium: no live creator research, reference importer, dashboard, tracking or HyperFrames adapter.
-- Release blocker: no verified end-to-end render or selected repository license.
+# Audit
+Findings from the December 2026 audit and what was done.
+
+| Severity | Finding | Status |
+| --- | --- | --- |
+| Critical | Pinned Remotion 4.0.300 had published remote code execution and file write advisories | Upgraded to 4.0.552; npm audit reports none |
+| Critical | CI did not verify Short and Long output | CI type checks, runs unit tests and renders each composition |
+| High | Transcription crashed with current PyAV | Audio is decoded with FFmpeg |
+| High | Captions used a fixed 320px margin and blocks of four words | Position scales by frame; phrases follow speech and pauses |
+| High | Tracked face position was used directly as a CSS crop value, so crops missed the subject | Converted using source and frame shape |
+| High | Batch passed props on the command line, which fails on long transcripts | Props go through a file |
+| High | Scenes ignored the brand passed in props | Brand flows through every scene |
+| High | OpenCV 5 ships without face detector files | Clear error; requirements pin version 4 |
+| Medium | 32 scenes shared eight layouts and eight were missing | 40 separate scenes |
+| Medium | Cutting footage with no audio failed | Handled |
+| Medium | Bold carousel progress bar was invisible on alternate slides | Fixed |
+| Medium | Fonts were not bundled | Inter and JetBrains Mono bundled (SIL OFL) |
+
+## Open
+- Not tested on real recorded footage.
+- Background removal is untested.
+- No repository license selected. Remotion has its own license terms; check whether your company needs a paid license.
+- HyperFrames lint gives structure warnings about nested scenes. Renders are correct; the warnings affect its Studio timeline view.

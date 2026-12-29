@@ -1,0 +1,26 @@
+# Tool guide
+Run from the repository root. Plans start unapproved: review them, then set approved to true.
+
+| Task | Command |
+| --- | --- |
+| Find bad takes | `python scripts/bad_takes.py transcript.json edit-plan.json` |
+| Track a speaker | `python scripts/track_speaker.py public/clip.mp4 focus.json` then `prepare_short.py ... --focus focus.json` |
+| Set the crop by hand | `python scripts/track_speaker.py --manual "0:50,12.5:35" focus.json` |
+| Plan camera switches | `python scripts/multicam.py plan.json public/host.mp4 public/guest.mp4 --wide public/wide.mp4` then `prepare_long.py ... --multicam plan.json` |
+| Generate sound effects | `python scripts/sound_library.py generate` |
+| Three separate edits | `python scripts/creative_plans.py plan clip-props.json out/plans.json --sfx public/sfx/manifest.json` then `creative_plans.py jobs out/plans.json out/jobs` |
+| Titles, posts, chapters | `python scripts/multiply_content.py draft transcript.json content-plan.json` then `export` |
+| Record results | `python scripts/performance.py add ledger.jsonl --clip clip-001 --variation energy --platform reels --views 1200 --likes 40` then `report` |
+| Import creator metrics | `python scripts/reference_import.py metrics export.csv rows.json --creator "Name" --format reel` then `outlier_report.py rows.json` |
+| Measure a reference video | `python scripts/reference_import.py style public/reference.mp4 profiles/reference-name.json` |
+| Import a template | `python scripts/import_template.py templates/metric-reveal --check` |
+| HyperFrames render | `node scripts/hyperframes_adapter.mjs plan.json out/hyperframes/name --render out/video.mp4` |
+| Design QA | `python scripts/design_qa.py out/cards --brand brand.config.json` |
+| Video QC | `python scripts/qc.py out/short.mp4 out/review --expect 1080x1920` |
+| Rebrand | `python scripts/white_label.py --name "Acme Roofing" --accent "#e11d48" --activate` |
+| Dashboard | `python scripts/dashboard.py` |
+
+The dashboard listens on this computer only. Projects are saved in projects/, which Git ignores.
+
+## Tests
+`python -m unittest discover -s tests` runs the fast tests. `RUN_E2E=1 python -m unittest discover -s tests` also runs the full workflow and real renders; it needs requirements-media.txt, scikit-image and FFmpeg with flite.
