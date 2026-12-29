@@ -3,6 +3,7 @@ import {AbsoluteFill, Audio, Img, OffthreadVideo, Sequence, staticFile, useCurre
 import {BrandContext, BrandInput, alpha, resolveBrand, useBrand} from './brand';
 import {CaptionStyle, Captions, Word} from './Captions';
 import {ensureFonts} from './fonts';
+import {Music} from './Music';
 import {StageSize, inOut} from './motion';
 import {Scene, SceneData} from './scenes';
 import {LowerThirdBar} from './scenes/speaker';
@@ -17,7 +18,10 @@ export type LongProps = {
   chapters: {start: number; title: string}[];
   overlays: Overlay[];
   music: string;
+  /** Level when nobody is talking. */
   musicVolume: number;
+  /** Share of that level kept under speech, 0 to 1. Default 0.35. Use 1 to turn ducking off. */
+  musicDuck?: number;
   captions: boolean;
   captionStyle?: CaptionStyle;
   /** Extra synced camera angles. Angle 0 is always `video`; angles[0] is angle 1. */
@@ -32,7 +36,7 @@ export type LongProps = {
 export const longDefaults: LongProps = {
   video: '', durationSeconds: 12, words: [], chapters: [{start: 0, title: 'Introduction'}],
   overlays: [{start: 2, end: 6.5, title: 'Key takeaway', body: 'Make every video count.'}, {start: 7, end: 11.5, scene: {id: 'checklist', title: 'Before you publish', items: ['Check the audio', 'Read the captions', 'Watch it once']}}],
-  music: '', musicVolume: 0.08, captions: false,
+  music: '', musicVolume: 0.2, captions: false,
 };
 
 const Chapter: React.FC<{title: string; index: number}> = ({title, index}) => {
@@ -101,7 +105,7 @@ export const LongVideo: React.FC<LongProps> = (props) => {
         })}
         {video && multi && <Audio src={staticFile(props.audio || video)} />}
         {!video && <div style={{position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 44 * (height / 1080), color: b.muted}}>Add your footage</div>}
-        {music && <Audio src={staticFile(music)} volume={Math.max(0, Math.min(1, musicVolume))} loop />}
+        {music && <Music src={music} volume={musicVolume} duck={props.musicDuck} words={words} />}
         {props.showBrand !== false && <div style={{position: 'absolute', top: '5%', left: '5%', fontSize: 34 * (height / 1080), color: b.accent, fontWeight: 900, textShadow: '0 2px 10px rgba(0,0,0,.6)'}}>{b.name}</div>}
         {chapters.map((c, i) => (
           <Sequence key={'c' + i} from={sec(c.start)} durationInFrames={Math.round(fps * 3.5)} layout="none"><Chapter title={c.title} index={i} /></Sequence>

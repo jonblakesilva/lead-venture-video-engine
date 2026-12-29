@@ -7,7 +7,7 @@ video=Path(a.video).resolve();public=Path('public').resolve()
 if not video.is_relative_to(public):raise SystemExit('Place footage in public/')
 duration=float(subprocess.check_output(['ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0',str(video)],text=True))
 b=json.loads(Path(a.brand).read_text());words=json.loads(Path(a.transcript).read_text())['words']
-props={'video':video.relative_to(public).as_posix(),'durationSeconds':duration,'words':words,'brand':{'name':b['name'],**b['colors']},'chapters':[],'overlays':[],'music':'','musicVolume':.08,'captions':False}
+props={'video':video.relative_to(public).as_posix(),'durationSeconds':duration,'words':words,'brand':{'name':b['name'],**b['colors']},'chapters':[],'overlays':[],'music':'','musicVolume':.2,'captions':False}
 if a.multicam:
  plan=json.loads(Path(a.multicam).read_text())
  if plan.get('approved') is not True:raise SystemExit('Review the multicamera plan and set approved=true')

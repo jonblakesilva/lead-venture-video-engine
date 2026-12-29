@@ -3,6 +3,7 @@ import {AbsoluteFill, Audio, Sequence, interpolate, staticFile, useCurrentFrame,
 import {BrandContext, BrandInput, resolveBrand, useBrand} from './brand';
 import {CaptionStyle, Captions, Word, groupWords} from './Captions';
 import {ensureFonts} from './fonts';
+import {Music} from './Music';
 import {StageSize, clamp, inOut} from './motion';
 import {Scene, SceneData} from './scenes';
 import {FloatingChips, FocusKey, Footage, LowerThirdBar, cropPosition, focusAt} from './scenes/speaker';
@@ -37,7 +38,10 @@ export type ShortProps = {
   hook?: {text: string; end: number};
   sfx?: Cue[];
   music?: string;
+  /** Level when nobody is talking. */
   musicVolume?: number;
+  /** Share of that level kept under speech, 0 to 1. Default 0.35. Use 1 to turn ducking off. */
+  musicDuck?: number;
   showBrand?: boolean;
   progress?: boolean;
 };
@@ -82,7 +86,7 @@ const Hook: React.FC<{text: string}> = ({text}) => {
 /** Branded footage composition for vertical, square and landscape clips. */
 export const Short: React.FC<ShortProps> = (props) => {
   ensureFonts();
-  const {video, words, visuals = [], layout, focusX, focusY = 38, focus, style = 'educational', effects = [], lowerThird, hook, sfx = [], music, musicVolume = 0.08} = props;
+  const {video, words, visuals = [], layout, focusX, focusY = 38, focus, style = 'educational', effects = [], lowerThird, hook, sfx = [], music, musicVolume = 0.2} = props;
   const b = resolveBrand(props.brand);
   const frame = useCurrentFrame();
   const {fps, width: w, height: h, durationInFrames} = useVideoConfig();
@@ -164,7 +168,7 @@ export const Short: React.FC<ShortProps> = (props) => {
         {sfx.filter((c) => c.file).map((c, i) => (
           <Sequence key={'sfx' + i} from={sec(c.at)} layout="none"><Audio src={staticFile(c.file)} volume={Math.max(0, Math.min(1, c.volume ?? 0.5))} /></Sequence>
         ))}
-        {music && <Audio src={staticFile(music)} volume={Math.max(0, Math.min(1, musicVolume))} loop />}
+        {music && <Music src={music} volume={musicVolume} duck={props.musicDuck} words={words} />}
       </AbsoluteFill>
     </BrandContext.Provider>
   );
