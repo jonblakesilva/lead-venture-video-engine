@@ -22,5 +22,5 @@ templates/installed/
 *.pyc
 .DS_Store
 social.accounts.json
-library.sources.json
+/library.sources.json
 learn/

@@ -1,0 +1,57 @@
+{
+ "folders": [
+  {
+   "path": "../my-website/public/images",
+   "group": "platform",
+   "match": [
+    "*crm*",
+    "*calendar*",
+    "*app*"
+   ],
+   "tags": [
+    "software"
+   ],
+   "source": "My website files",
+   "license": "Owned by me",
+   "approved": true
+  },
+  {
+   "path": "../my-website/public/portfolio",
+   "group": "client-websites",
+   "tags": [
+    "website",
+    "client"
+   ],
+   "source": "My website files",
+   "note": "Client work. Confirm the client is fine with it, then approve."
+  }
+ ],
+ "urls": [
+  {
+   "url": "https://example.com/files/offer-stack.png",
+   "name": "offer stack",
+   "group": "offer",
+   "tags": [
+    "offer",
+    "pricing"
+   ],
+   "source": "My media storage",
+   "license": "Owned by me",
+   "approved": true
+  }
+ ],
+ "pages": [
+  {
+   "url": "https://example.com/pricing",
+   "name": "pricing page",
+   "group": "site-pages",
+   "tags": [
+    "pricing",
+    "offer"
+   ],
+   "source": "Screenshot of my website",
+   "license": "Owned by me",
+   "approved": true
+  }
+ ]
+}
