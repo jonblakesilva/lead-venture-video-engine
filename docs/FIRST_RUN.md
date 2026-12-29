@@ -1,11 +1,13 @@
 # Your first real batch, start to finish
 
-About 30 minutes the first time. After that it is steps 3 to 6.
+About 30 minutes the first time. After that it is steps 5 and 6.
 
 1. **Check the computer.** `python scripts/doctor.py`. Fix anything marked FIX. It tells you the exact command.
-2. **Turn on sending, once.** Set three values in your environment: `HIGHLEVEL_TOKEN`, `HIGHLEVEL_LOCATION_ID` and `HIGHLEVEL_USER_ID`. Never put them in a file in this folder. Run the check again until all three say OK.
-3. **Open the app.** `python scripts/app.py --open`. The strip at the top shows three ticks: settings found, accounts chosen, first run reviewed.
-4. **Choose where posts go.** In "Where posts go", press "Find my connected accounts" and pick one account for each platform, or "Do not post here".
+2. **Open the app.** `python scripts/app.py --open`. The strip at the top shows three ticks: settings found, accounts chosen, first run reviewed.
+3. **Turn on sending, once.** In "Where posts go", use the **Connect your social planner** card: paste your Private Integration key and your Location ID, then press "Test and save". The key is checked first and kept on this computer only, never in this folder. [docs/CONNECT.md](CONNECT.md) shows where to get both, step by step.
+   - Other way: set `HIGHLEVEL_TOKEN`, `HIGHLEVEL_LOCATION_ID` and `HIGHLEVEL_USER_ID` in your environment before you start the app. Never put them in a file in this folder.
+   - Either way, `python scripts/doctor.py` should now say OK for all three and where each one comes from.
+4. **Choose where posts go.** The app looks up your accounts right after you connect. Pick one account for each platform, or "Do not post here", then press "Save where posts go". "Find my connected accounts" looks them up again.
 5. **Make the posts.** Drop in one video of you talking. Leave the options alone the first time. A 4-minute video takes roughly 15 to 40 minutes depending on the computer.
 6. **Review, approve, send.** Open Review. Watch every short with sound. Fix words and dates. Press "Approve and save". Back in the app, press "Check what will be sent", then "Save as drafts". Look at the drafts in your social planner. When you trust it, use "Schedule posts" instead.
 

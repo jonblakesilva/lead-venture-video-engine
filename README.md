@@ -20,6 +20,8 @@ Creators should spend more time teaching and less time moving text around a time
 
 ## Quick start
 
+Using VS Code, Antigravity, Cursor, Claude Code or Codex? See [the editor guide](docs/EDITORS.md). The short version: `npm run setup`, then `npm run app`.
+
 Needs Node.js 22 or later, Python 3.11 or later and FFmpeg.
 
 ```sh
@@ -62,7 +64,7 @@ python scripts/social_drafts.py plan out/runs/<name>/schedule.json --send       
 python scripts/social_drafts.py plan out/runs/<name>/schedule.json --send --schedule   # scheduled
 ```
 
-Sending needs three values in your environment: `HIGHLEVEL_TOKEN`, `HIGHLEVEL_LOCATION_ID` and `HIGHLEVEL_USER_ID`. Never put them in a file in this repository.
+To connect your social planner, open the app and use the **Connect** card: paste your key and Location ID, press "Test and save", done. The key is kept in your system keychain or a private file outside this folder, never in the repository. [Step by step](docs/CONNECT.md). Setting `HIGHLEVEL_TOKEN`, `HIGHLEVEL_LOCATION_ID` and `HIGHLEVEL_USER_ID` in your environment still works and wins if set.
 
 The automatic picks are a first pass. An AI agent or a person should check them: see [the workflow skill](.agents/skills/raw-to-posts/SKILL.md). Each step also runs on its own; the [tool guide](docs/TOOLS.md) lists them.
 

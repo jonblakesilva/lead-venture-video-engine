@@ -9,7 +9,10 @@
     "stills": "node scripts/preview_stills.mjs out/stills",
     "dashboard": "python3 scripts/dashboard.py",
     "test": "python3 -m unittest discover -s tests && node --experimental-strip-types --test tests/editorial.mjs tests/ducking.mjs",
-    "editorial": "remotion render src/editorial-entry.tsx Editorial out/editorial.mp4"
+    "editorial": "remotion render src/editorial-entry.tsx Editorial out/editorial.mp4",
+    "app": "python3 scripts/app.py --open",
+    "doctor": "python3 scripts/doctor.py",
+    "setup": "npm install && python3 -m pip install -r requirements.txt -r requirements-media.txt && python3 scripts/doctor.py"
   },
   "dependencies": {
     "@fontsource/bricolage-grotesque": "^6.0.2",

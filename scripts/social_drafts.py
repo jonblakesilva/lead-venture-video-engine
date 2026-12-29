@@ -3,8 +3,9 @@
 Reads content.json from multiply_content.py export. Without --send it only shows what would be
 saved. Drafts already sent are remembered next to content.json, so running it twice is safe.
 
-Set HIGHLEVEL_TOKEN (a private integration token with socialplanner account and post scopes, plus
-medias.write for file uploads), HIGHLEVEL_LOCATION_ID and HIGHLEVEL_USER_ID in your environment.
+Connect once in the app ("Connect your social planner"), or run `python scripts/connection.py set`,
+or set HIGHLEVEL_TOKEN (a Private Integration key), HIGHLEVEL_LOCATION_ID and HIGHLEVEL_USER_ID in your
+environment. The environment wins. See docs/CONNECT.md for the permissions the key needs.
 Do not put them in a file in this repository.
 
 A post may carry "media_url" (public https link) or "media" (local file, up to 25 MB).
@@ -20,7 +21,7 @@ Usage:
   python scripts/social_drafts.py draft out/content/content.json --account linkedin=ACCOUNT_ID [--send]
   python scripts/social_drafts.py plan out/runs/NAME/schedule.json [--send] [--schedule]
 """
-import re, argparse, datetime, hashlib, json, mimetypes, os, urllib.error, urllib.request, uuid
+import re, argparse, datetime, hashlib, json, mimetypes, os, urllib.error, urllib.parse, urllib.request, uuid
 from zoneinfo import ZoneInfo
 from pathlib import Path
 
@@ -32,23 +33,87 @@ NEEDS_VIDEO = {'tiktok', 'youtube'}
 VIDEO_ONLY_REEL = {'tiktok', 'youtube'}
 
 
+KEYS = {'HIGHLEVEL_TOKEN': 'token', 'HIGHLEVEL_LOCATION_ID': 'location', 'HIGHLEVEL_USER_ID': 'user'}
+
+
+class Refused(SystemExit):
+    """A stop with a plain message. status is the HTTP code when the planner answered, else None."""
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
+
+
 def env(name):
+    """A setting from the environment, or from the connection saved by the app (scripts/connection.py)."""
     value = os.environ.get(name, '').strip()
+    if not value and name in KEYS:
+        try:
+            import connection
+            value = connection.load()[KEYS[name]]
+        except Exception:
+            value = ''
     if not value:
-        raise SystemExit(f'Set {name} in your environment first')
+        raise SystemExit(f'Set {name} in your environment first, or open the app and use "Connect" (see docs/CONNECT.md)')
     return value
 
 
-def call(method, path, body=None, content_type='application/json', base=BASE):
+def call(method, path, body=None, content_type='application/json', base=BASE, token=None, timeout=120):
+    """One request to the planner. token is only given when a key is being checked before it is saved."""
     req = urllib.request.Request(base + path, data=body, method=method, headers={
-        'Authorization': 'Bearer ' + env('HIGHLEVEL_TOKEN'), 'Version': VERSION, 'Accept': 'application/json', 'Content-Type': content_type, 'User-Agent': 'lead-venture-video-engine'})
+        'Authorization': 'Bearer ' + (token or env('HIGHLEVEL_TOKEN')), 'Version': VERSION, 'Accept': 'application/json', 'Content-Type': content_type, 'User-Agent': 'lead-venture-video-engine'})
     try:
-        with urllib.request.urlopen(req, timeout=120) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read() or b'{}')
     except urllib.error.HTTPError as e:
-        raise SystemExit(f'HighLevel refused the request ({e.code}): {e.read().decode(errors="replace")[:300]}')
+        raise Refused(f'HighLevel refused the request ({e.code}): {e.read().decode(errors="replace")[:300]}', e.code)
     except urllib.error.URLError as e:
-        raise SystemExit(f'Could not reach HighLevel: {e.reason}')
+        raise Refused(f'Could not reach HighLevel: {e.reason}')
+    except (TimeoutError, ValueError) as e:
+        raise Refused(f'Could not read the answer from HighLevel: {type(e).__name__}')
+
+
+PROBLEMS = {
+    400: 'That Location ID does not look right. It is the part after /location/ in the address of your sub-account.',
+    401: 'That key was not accepted. Copy the whole key again and paste it here.',
+    403: 'That key cannot see this location: check the Location ID and that the key has the permissions listed.',
+    404: 'That location was not found. Check the Location ID.',
+    422: 'That Location ID does not look right. It is the part after /location/ in the address of your sub-account.',
+    429: 'Too many tries in a short time. Wait a minute, then try again.',
+}
+
+
+def plain_problem(e):
+    """A Refused as one plain sentence, with nothing from the answer itself in it."""
+    status = getattr(e, 'status', None)
+    if status is None:
+        return 'Your social planner could not be reached. Check the internet connection, then try again.'
+    return PROBLEMS.get(status) or f'Your social planner had a problem ({status}). Try again in a minute.'
+
+
+def check_connection(token, location):
+    """Ask for the location with this key. Returns the location's name. Read only. Raises Refused with a plain message."""
+    try:
+        r = call('GET', f'/locations/{urllib.parse.quote(str(location), safe="")}', token=token, timeout=30)
+    except Refused as e:
+        raise Refused(plain_problem(e), e.status)
+    place = r.get('location') if isinstance(r.get('location'), dict) else r
+    return str(place.get('name') or place.get('businessName') or (place.get('business') or {}).get('name') or '')[:120] if isinstance(place, dict) else ''
+
+
+def team_users(location, token=None):
+    """The people in this location, so the owner can pick who posts go out as: [{'id', 'name', 'email'}]. Read only."""
+    try:
+        r = call('GET', '/users/?locationId=' + urllib.parse.quote(str(location), safe=''), token=token, timeout=30)
+    except Refused as e:
+        if e.status in (401, 403):
+            raise Refused('The key works, but it cannot list your team. Add the "View Users" permission (users.readonly) to the key, then try again.', e.status)
+        raise Refused(plain_problem(e), e.status)
+    out = []
+    for u in r.get('users') or [] if isinstance(r, dict) else []:
+        if isinstance(u, dict) and u.get('id') and not u.get('deleted'):
+            name = str(u.get('name') or ' '.join(str(u.get(k) or '') for k in ('firstName', 'lastName')).strip() or u.get('email') or 'No name')
+            out.append({'id': str(u['id']), 'name': name[:120], 'email': str(u.get('email') or '')[:200]})
+    return out
 
 
 def upload(path, base=BASE):

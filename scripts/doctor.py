@@ -4,10 +4,14 @@ Usage:
   python scripts/doctor.py          check everything
   python scripts/doctor.py --json   the same, as data
 
-It reads nothing private. For the three sending settings it only reports whether each one is set.
+It shows nothing private. For the three sending settings it only reports whether each one is set and
+where it comes from (your environment, your system keychain, or the private connection file).
 """
 import argparse, importlib.util, json, os, re, shutil, subprocess, sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import connection  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SETTINGS = ('HIGHLEVEL_TOKEN', 'HIGHLEVEL_LOCATION_ID', 'HIGHLEVEL_USER_ID')
@@ -40,7 +44,7 @@ def memory_gb():
 
 def checks(root=ROOT, environ=os.environ):
     out = []
-    add = lambda group, name, ok, fix='', need=True: out.append({'group': group, 'name': name, 'ok': bool(ok), 'needed': need, 'fix': '' if ok else fix})
+    add = lambda group, name, ok, fix='', need=True, note='': out.append({'group': group, 'name': name, 'ok': bool(ok), 'needed': need, 'fix': '' if ok else fix, 'note': note if ok else ''})
     node, ff = version(['node', '--version']), version(['ffmpeg', '-version'])
     add('Make videos', 'Python 3.11 or later', sys.version_info >= (3, 11), 'Install Python 3.11 or later from python.org')
     add('Make videos', 'Node.js 22 or later', node and node[0] >= 22, 'Install Node.js 22 from nodejs.org')
@@ -61,8 +65,10 @@ def checks(root=ROOT, environ=os.environ):
     add('Your brand', 'Brand file', brand.get('name'), 'Run: python scripts/white_label.py --name "Your Business" --accent "#F97316" --activate')
     add('Your brand', 'Logo', brand.get('logo') and (root / 'public' / str(brand.get('logo', '')).lstrip('/')).is_file(), 'Put your logo in public/brand/ and set "logo" in brand.config.json', need=False)
     add('Your brand', 'Handle for the follow button', brand.get('handle'), 'Set "handle" in brand.config.json, like "@yourname"', need=False)
-    for name in SETTINGS:
-        add('Send to your social planner', f'{name} is set', environ.get(name, '').strip(), f'Set {name} in your environment (never in a file in this folder)', need=False)
+    found = connection.load(environ)  # the environment first, then the connection saved by the app. The key itself is never reported.
+    for key, name in connection.NAMES.items():
+        add('Send to your social planner', f'{name} is set', found[key], 'Open the app and use "Connect", or see docs/CONNECT.md', need=False,
+            note='from ' + connection.WHERE[found['source'][key]] if found[key] else '')
     accounts = {}
     try:
         accounts = json.loads((root / 'social.accounts.json').read_text())
@@ -87,7 +93,7 @@ def main(argv=None):
             if r['group'] != group:
                 group = r['group']
                 print(f'\n{group}')
-            print(f'  {"OK  " if r["ok"] else ("FIX " if r["needed"] else "--  ")} {r["name"]}' + ('' if r['ok'] else f'\n       {r["fix"]}'))
+            print(f'  {"OK  " if r["ok"] else ("FIX " if r["needed"] else "--  ")} {r["name"]}' + (f' ({r["note"]})' if r['note'] else '') + ('' if r['ok'] else f'\n       {r["fix"]}'))
         blocked = [r for r in rows if r['needed'] and not r['ok']]
         can_send = all(r['ok'] for r in rows if r['group'] == 'Send to your social planner')
         print('\n' + (f'{len(blocked)} thing(s) to fix before you can make videos.' if blocked else 'Ready to make videos. Start with: python scripts/app.py --open'))

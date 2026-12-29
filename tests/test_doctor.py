@@ -1,11 +1,17 @@
-import json, sys, tempfile, unittest
+import contextlib, io, json, sys, tempfile, unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-import doctor  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import connection, doctor  # noqa: E402
+from test_connection import KEY, isolate  # noqa: E402
 
 
 class Doctor(unittest.TestCase):
+    def setUp(self):
+        isolate(self)  # never this computer's real connection
+
     def test_empty_folder_lists_fixes_and_never_shows_secrets(self):
         root = Path(tempfile.mkdtemp())
         rows = doctor.checks(root, {'HIGHLEVEL_TOKEN': 'secret-value-123'})
@@ -17,6 +23,22 @@ class Doctor(unittest.TestCase):
         self.assertNotIn('secret-value-123', json.dumps(rows))
         self.assertTrue(all(r['fix'] for r in rows if not r['ok']), 'every problem says how to fix it')
         self.assertFalse(any(r['needed'] for r in rows if r['group'] == 'Send to your social planner'), 'sending never blocks making videos')
+
+    def test_sending_settings_say_where_they_come_from_and_never_show_the_key(self):
+        root = Path(tempfile.mkdtemp())
+        by = {r['name']: r for r in doctor.checks(root, {})}
+        self.assertEqual([(by[f'{n} is set']['ok'], by[f'{n} is set']['fix']) for n in doctor.SETTINGS], [(False, 'Open the app and use "Connect", or see docs/CONNECT.md')] * 3)
+        connection.save(token=KEY, location='loc-9876')  # connected in the app
+        rows = doctor.checks(root, {'HIGHLEVEL_USER_ID': 'user-env'})
+        by = {r['name']: r for r in rows}
+        self.assertEqual([(by[f'{n} is set']['ok'], by[f'{n} is set']['note']) for n in doctor.SETTINGS],
+                         [(True, 'from a private file on this computer'), (True, 'from a private file on this computer'), (True, 'from your environment')])
+        self.assertNotIn(KEY, json.dumps(rows))
+        said = io.StringIO()
+        with mock.patch.object(doctor, 'checks', lambda: rows), contextlib.redirect_stdout(said):
+            doctor.main([])
+        self.assertIn('OK   HIGHLEVEL_TOKEN is set (from a private file on this computer)', said.getvalue())
+        self.assertNotIn(KEY, said.getvalue())
 
     def test_ready_folder(self):
         root = Path(tempfile.mkdtemp())

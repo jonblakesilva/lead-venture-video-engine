@@ -3,7 +3,8 @@ from unittest import mock
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # so `python -m unittest tests.test_app` works as well as discover
 from helpers import ROOT
-import app, social_drafts
+import app, connection, social_drafts
+from test_connection import KEY, FakeKeyring, isolate
 
 FAKE_RUN = r'''
 import json, pathlib, sys, time
@@ -28,13 +29,14 @@ print(f'[{name}] Open out/runs/{name}/index.html to review. Nothing has been pos
 print(f'[{name}] Note: Check the microphone before the next take.', flush=True)
 '''
 FAKE_TOOL = r'''
-import pathlib, sys
+import json, os, pathlib, sys
 with open(pathlib.Path.cwd() / 'calls.txt', 'a') as f:
     f.write(' '.join(sys.argv[1:]) + '\n')
+(pathlib.Path.cwd() / 'given-env.json').write_text(json.dumps({k: v for k, v in os.environ.items() if k.startswith('HIGHLEVEL_')}))
 if sys.argv[1:3] == ['accounts', '--json']:
     listing = pathlib.Path.cwd() / 'accounts.json'
     if not listing.exists():
-        sys.exit('HighLevel refused the request (401): bad token tok-secret-123')
+        sys.exit('HighLevel refused the request (401): bad token ' + os.environ.get('HIGHLEVEL_TOKEN', 'no token given'))
     print(listing.read_text())
     sys.exit(0)
 if (pathlib.Path.cwd() / 'plan.txt').exists() and sys.argv[1] == 'plan' and '--send' not in sys.argv:
@@ -43,7 +45,7 @@ if (pathlib.Path.cwd() / 'plan.txt').exists() and sys.argv[1] == 'plan' and '--s
 if '--out' in sys.argv:
     pathlib.Path(sys.argv[sys.argv.index('--out') + 1]).write_text('<h1>Asset library</h1>')
 print('short-01 (instagram): draft saved')
-print('HighLevel refused the request (401) for tok-secret-123')
+print('HighLevel refused the request (401) for ' + os.environ.get('HIGHLEVEL_TOKEN', 'no token given'))
 print('2 post(s) saved as drafts. Check them in the Social Planner.')
 '''
 ENV = {'HIGHLEVEL_TOKEN': 'tok-secret-123', 'HIGHLEVEL_LOCATION_ID': 'loc-9876', 'HIGHLEVEL_USER_ID': 'user-5432'}
@@ -61,7 +63,10 @@ POSTS = [
 class AppCase(unittest.TestCase):
     environ = ENV
 
+    keyring = None  # `import keyring` fails, so a saved key goes to the private file
+
     def setUp(self):
+        self.config = isolate(self, self.keyring)  # never this computer's real connection
         self.tmp = tempfile.TemporaryDirectory()
         self.root = root = Path(self.tmp.name).resolve()
         (root / 'fake_run.py').write_text(FAKE_RUN)
@@ -643,6 +648,256 @@ class AccountsCommand(unittest.TestCase):
             self.assertEqual(file.read_text(), json.dumps({'instagram': 'ig-111'}, indent=2))
             with self.assertRaises(SystemExit):
                 self.run_cli('--save', 'facebook=Nobody', file=file)
+
+
+class FakePlanner:
+    """Stands in for social_drafts.call: answers the two read-only questions the Connect card asks. Nothing reaches the internet."""
+    USERS = [{'id': 'user-5432', 'name': 'Jo Smith', 'email': 'jo@example.com'}]
+
+    def __init__(self, users=None, good=KEY, users_status=None):
+        self.users, self.good, self.users_status, self.asked = self.USERS if users is None else users, good, users_status, []
+
+    def __call__(self, method, path, body=None, content_type='application/json', base=None, token=None, timeout=120):
+        self.asked.append((method, path))
+        if token != self.good:  # the planner's own words carry the key back, as a worst case
+            raise social_drafts.Refused(f'HighLevel refused the request (401): {{"message":"Invalid token {token}"}}', 401)
+        if path == '/locations/loc-9876':
+            return {'location': {'id': 'loc-9876', 'name': 'Acme Roofing'}}
+        if path.startswith('/locations/'):
+            raise social_drafts.Refused('HighLevel refused the request (403): {"message":"No access"}', 403)
+        if path == '/users/?locationId=loc-9876':
+            if self.users_status:
+                raise social_drafts.Refused(f'HighLevel refused the request ({self.users_status}): scope', self.users_status)
+            return {'users': self.users}
+        raise AssertionError(path)
+
+
+class Connect(AppCase):
+    environ = {}
+    TEAM = [{'id': 'user-5432', 'name': 'Jo Smith', 'email': 'jo@example.com'}, {'id': 'user-7777', 'name': 'Sam Lee', 'email': 'sam@example.com'}]
+
+    def planner(self, **k):
+        fake = FakePlanner(**k)
+        patch = mock.patch.object(social_drafts, 'call', fake)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return fake
+
+    def connect(self, token=KEY, location='loc-9876'):
+        return self.call('/api/connect', {'token': token, 'location': location})
+
+    def view(self):
+        return self.call('/api/state')[1]['planner']['connection']
+
+    def everything_written(self):
+        """Every file under the app's folder except the stand-in tool's own note of the environment it was given."""
+        return '\n'.join(f.read_text(errors='replace') for f in self.root.rglob('*') if f.is_file() and f.name != 'given-env.json')
+
+    def test_not_connected_says_so_and_calls_nothing(self):
+        fake = self.planner()
+        s = self.call('/api/state')[1]
+        self.assertEqual(s['planner']['connection'], {'mode': 'none', 'connected': False, 'name': '', 'ending': '', 'stored': None, 'location': '', 'user': '', 'user_name': '',
+                                                      'in_environment': [], 'needs_user': False, 'users': []})
+        self.assertEqual((s['checklist']['settings'], s['planner']['missing']), (False, list(app.PLANNER_ENV)))
+        status, d, _ = self.call('/api/accounts/find', {})
+        self.assertEqual(status, 412)
+        self.assertIn('Your social planner is not connected yet', d['error'])
+        self.make_run(approved=True)
+        status, d, _ = self.call('/api/runs/demo/send', {'mode': 'drafts'})
+        self.assertEqual(status, 412)
+        self.assertIn('Nothing was sent. Your social planner is not connected yet', d['error'])
+        self.assertEqual((self.calls(), fake.asked, self.config.exists()), ([], [], False))
+
+    def test_a_bad_key_is_refused_and_nothing_is_saved(self):
+        fake = self.planner()
+        status, d, _ = self.connect(token='wrong-key-000011112222')
+        self.assertEqual(status, 400)
+        self.assertEqual(d['error'], 'That key was not accepted. Copy the whole key again and paste it here. Nothing was saved.')
+        self.assertEqual(fake.asked, [('GET', '/locations/loc-9876')])  # the team is not asked for with a key that failed
+        status, d, _ = self.connect(location='loc-other')
+        self.assertEqual(status, 400)
+        self.assertIn('That key cannot see this location: check the Location ID and that the key has the permissions listed', d['error'])
+        for body in ({'token': 'short', 'location': 'loc-9876'}, {'token': 'has a space in the middle', 'location': 'loc-9876'}, {'token': KEY, 'location': 'no!'},
+                     {'token': KEY}, {'token': 5, 'location': 'loc-9876'}, {'token': KEY + '\nX-Evil: 1', 'location': 'loc-9876'}, [], {}):
+            status, d, _ = self.call('/api/connect', body)
+            self.assertEqual(status, 400, body)
+            self.assertNotIn(KEY, json.dumps(d))
+        self.assertEqual(len(fake.asked), 2)  # badly shaped values are never sent anywhere
+        self.assertFalse(self.config.exists())
+        self.assertEqual(self.view()['mode'], 'none')
+        self.assertNotIn('wrong-key-000011112222', self.everything_written())
+
+    def test_one_team_member_is_picked_for_you_and_the_key_never_comes_back(self):
+        fake = self.planner()
+        status, d, r = self.connect(token='  ' + KEY + '\n', location='https://app.example.com/v2/location/loc-9876/dashboard')  # the whole address pasted
+        self.assertEqual(status, 200, d)
+        want = {'mode': 'saved', 'connected': True, 'name': 'Acme Roofing', 'ending': '9f8e', 'stored': 'file', 'location': 'loc-9876', 'user': 'user-5432', 'user_name': 'Jo Smith',
+                'in_environment': [], 'needs_user': False, 'users': []}
+        self.assertEqual(d, {'connection': want, 'users_problem': ''})
+        self.assertEqual(fake.asked, [('GET', '/locations/loc-9876'), ('GET', '/users/?locationId=loc-9876')])
+        s = self.call('/api/state')[1]
+        self.assertEqual((s['planner']['connection'], s['planner']['missing'], s['checklist']['settings']), (want, [], True))
+        self.assertNotIn(KEY, json.dumps(d) + json.dumps(s) + self.call('/')[1].decode())
+        file = self.config / 'connection.json'
+        self.assertEqual(json.loads(file.read_text()), {'token': KEY, 'token_in': 'file', 'location': 'loc-9876', 'name': 'Acme Roofing', 'user': 'user-5432', 'user_name': 'Jo Smith'})
+        self.assertNotIn(self.root, file.resolve().parents)
+        self.assertNotIn(ROOT.resolve(), file.resolve().parents)
+        if os.name == 'posix':
+            self.assertEqual(file.stat().st_mode & 0o777, 0o600)
+        fresh = app.Workspace(self.root, environ={})  # the app started again: still connected, nothing asked
+        try:
+            self.assertEqual(fresh.connection_view(), want)
+        finally:
+            fresh.stop()
+        self.assertEqual(len(fake.asked), 2)
+
+    def test_tools_are_given_the_saved_connection_and_no_output_shows_the_key(self):
+        self.planner()
+        self.connect()
+        (self.root / 'accounts.json').write_text(json.dumps(FOUND))
+        status, d, _ = self.call('/api/accounts/find', {})
+        self.assertEqual((status, d['found']), (200, FOUND[:4]))
+        given = json.loads((self.root / 'given-env.json').read_text())
+        self.assertEqual(given, {'HIGHLEVEL_TOKEN': KEY, 'HIGHLEVEL_LOCATION_ID': 'loc-9876', 'HIGHLEVEL_USER_ID': 'user-5432'})
+        self.make_run(approved=True)
+        status, d, _ = self.call('/api/runs/demo/send', {'mode': 'drafts'})
+        self.assertEqual(status, 202, d)
+        t = self.task(d['task'])
+        self.assertIn('Your social planner refused the request (401) for [hidden]', t['lines'])  # the stand-in tool printed the key it was given
+        self.assertNotIn(KEY, json.dumps(t))
+        (self.root / 'accounts.json').unlink()
+        status, d, _ = self.call('/api/accounts/find', {})  # the stand-in's refusal repeats the key it was given
+        self.assertEqual((status, d['error']), (502, 'Your accounts could not be listed. Your social planner refused the request (401): bad token [hidden]'))
+        video = self.add_video()
+        self.assertEqual(self.call('/api/start', {'file': video, 'name': 'talk'})[0], 202)
+        (self.root / 'go-talk').touch()
+        self.wait(lambda: self.job('talk')['state'] == 'done', 'run to finish')
+        self.assertIn('[talk] Done', (self.root / 'out' / 'runs' / 'talk' / 'app.log').read_text())
+        self.assertNotIn(KEY, self.everything_written())  # not in app.log, the kept account list, the schedule or anything else in the folder
+        self.assertNotIn(KEY, json.dumps(self.call('/api/state')[1]))
+
+    def test_several_team_members_means_the_owner_chooses(self):
+        fake = self.planner(users=self.TEAM)
+        status, d, _ = self.connect()
+        self.assertEqual(status, 200, d)
+        c = d['connection']
+        self.assertEqual((c['connected'], c['needs_user'], c['user'], c['users']), (True, True, '', self.TEAM))
+        self.assertEqual(self.call('/api/state')[1]['planner']['missing'], ['HIGHLEVEL_USER_ID'])
+        (self.root / 'accounts.json').write_text(json.dumps(FOUND))
+        self.assertEqual(self.call('/api/accounts/find', {})[0], 200)  # accounts can be looked up before a person is chosen
+        self.make_run(approved=True)
+        status, d, _ = self.call('/api/runs/demo/send', {'mode': 'drafts'})
+        self.assertEqual(status, 412)
+        self.assertIn('Choose who posts go out as', d['error'])
+        for bad in ({'user': 'user-0000'}, {'user': ''}, {'user': ['user-5432']}, {}, []):
+            self.assertEqual(self.call('/api/connect/user', bad)[0], 400, bad)
+        self.assertEqual(connection.load({})['user'], '')
+        status, d, _ = self.call('/api/connect/user', {'user': 'user-7777'})
+        self.assertEqual(status, 200, d)
+        c = d['connection']
+        self.assertEqual((c['user'], c['user_name'], c['needs_user'], c['users']), ('user-7777', 'Sam Lee', False, []))
+        self.assertEqual(self.call('/api/state')[1]['checklist']['settings'], True)
+        self.assertEqual(self.call('/api/runs/demo/send', {'mode': 'drafts'})[0], 202)
+        self.assertEqual(len(fake.asked), 2)
+
+    def test_a_team_that_cannot_be_listed_does_not_undo_the_connection(self):
+        fake = self.planner(users_status=403)
+        status, d, _ = self.connect()
+        self.assertEqual(status, 200, d)
+        self.assertEqual((d['connection']['connected'], d['connection']['needs_user'], d['connection']['users']), (True, True, []))
+        self.assertIn('Add the "View Users" permission (users.readonly)', d['users_problem'])
+        self.assertNotIn(KEY, json.dumps(d))
+        fake.users_status = None
+        status, d, _ = self.call('/api/connect/users', {})  # "Load my team" after the permission was added: one person, so it is chosen
+        self.assertEqual((status, d['connection']['user'], d['users_problem']), (200, 'user-5432', ''))
+        self.assertEqual(self.call('/api/disconnect', {})[0], 200)
+        fake.users_status = 403
+        self.connect()
+        status, d, _ = self.call('/api/connect/user', {'user': 'typed-user-id-1'})  # no list to choose from, so a typed ID is taken
+        self.assertEqual((status, d['connection']['user']), (200, 'typed-user-id-1'))
+        self.assertEqual(self.call('/api/connect/user', {'user': 'bad id!'})[0], 400)
+
+    def test_disconnect_removes_the_saved_connection(self):
+        self.planner()
+        self.connect()
+        self.assertTrue((self.config / 'connection.json').exists())
+        status, d, _ = self.call('/api/disconnect', {})
+        self.assertEqual((status, d['connection']['mode'], d['connection']['ending']), (200, 'none', ''))
+        self.assertFalse(self.config.exists())
+        s = self.call('/api/state')[1]
+        self.assertEqual((s['planner']['connection']['connected'], s['checklist']['settings']), (False, False))
+        self.assertEqual(self.call('/api/accounts/find', {})[0], 412)
+        self.assertEqual(self.call('/api/connect/users', {})[0], 409)
+        self.assertEqual(self.call('/api/connect/user', {'user': 'user-5432'})[0], 409)
+
+    def test_connecting_needs_the_page_token_and_this_page(self):
+        fake = self.planner()
+        body = {'token': KEY, 'location': 'loc-9876'}
+        for path in ('/api/connect', '/api/connect/users', '/api/connect/user', '/api/disconnect'):
+            self.assertEqual(self.call(path, body, token=False)[0], 403, path)
+            self.assertEqual(self.call(path, body, token=False, headers={'X-App-Token': 'wrong'})[0], 403, path)
+            self.assertEqual(self.call(path, body, headers={'Origin': 'https://evil.example'})[0], 403, path)
+            self.assertEqual(self.call(path, body, headers={'Sec-Fetch-Site': 'cross-site'})[0], 403, path)
+            self.assertEqual(self.call(path, body, headers={'Host': 'evil.example'})[0], 403, path)
+            self.assertEqual(self.call(path, method='GET')[0], 404, path)
+        self.assertEqual((fake.asked, self.config.exists()), ([], False))
+
+    def test_a_command_line_change_shows_without_restarting(self):
+        self.assertEqual(self.view()['mode'], 'none')
+        connection.save(token=KEY, location='loc-9876', user='user-5432')  # `connection.py set` in a terminal while the app is open
+        v = self.view()
+        self.assertEqual((v['mode'], v['ending'], v['name']), ('saved', '9f8e', ''))
+        connection.forget()
+        self.assertEqual(self.view()['mode'], 'none')
+
+    def test_page_has_the_connect_card_in_plain_words(self):
+        text = self.call('/')[1].decode()
+        for words in ('Connect your social planner', 'Private Integration key', 'Open your sub-account in the browser. The Location ID is the part after /location/ in the address.',
+                      'Test and save', 'Disconnect', 'Posts go out as', 'Names can differ slightly: tick the ones that match.', 'socialplanner/post.write', 'socialplanner/post.readonly',
+                      'socialplanner/account.readonly', 'medias.write', 'medias.readonly', 'users.readonly', 'locations.readonly', 'docs/CONNECT.md'):
+            self.assertIn(words, text)
+        field = text[text.index('<input type="password"'):].split('>', 1)[0]
+        self.assertIn('autocomplete="off"', field)
+        self.assertNotIn('value=', field)  # never filled in for you
+        self.assertEqual(text.count('type="password"'), 1)
+        self.assertNotIn('highlevel', text.lower())
+        self.assertNotIn('localStorage', text)  # the key is not kept by the page either
+
+
+class ConnectWithAKeychain(Connect):
+    keyring = FakeKeyring()
+
+    def setUp(self):
+        type(self).keyring = self.keyring = FakeKeyring()
+        super().setUp()
+
+    def test_one_team_member_is_picked_for_you_and_the_key_never_comes_back(self):
+        self.planner()
+        status, d, _ = self.connect()
+        self.assertEqual((status, d['connection']['stored'], d['connection']['ending']), (200, 'keychain', '9f8e'))
+        self.assertEqual(list(self.keyring.items.values()), [KEY])
+        self.assertNotIn(KEY, (self.config / 'connection.json').read_text())
+        self.assertEqual(self.call('/api/disconnect', {})[0], 200)
+        self.assertEqual((self.keyring.items, self.config.exists()), ({}, False))
+
+
+class ConnectFromTheEnvironment(AppCase):
+    def test_the_card_only_reports_and_nothing_can_be_changed(self):
+        with mock.patch.object(social_drafts, 'call', FakePlanner()) as fake:
+            c = self.call('/api/state')[1]['planner']['connection']
+            self.assertEqual(c, {'mode': 'environment', 'connected': True, 'name': '', 'ending': '-123', 'stored': 'environment', 'location': 'loc-9876', 'user': 'user-5432', 'user_name': '',
+                                 'in_environment': list(app.PLANNER_ENV), 'needs_user': False, 'users': []})
+            for path, body in (('/api/connect', {'token': KEY, 'location': 'loc-9876'}), ('/api/disconnect', {}), ('/api/connect/users', {}), ('/api/connect/user', {'user': 'user-7777'})):
+                status, d, _ = self.call(path, body)
+                self.assertEqual(status, 409, path)
+                self.assertIn('set in the environment', d['error'])
+            self.assertEqual((fake.asked, self.config.exists()), ([], False))
+
+    def test_the_environment_wins_over_a_saved_connection(self):
+        connection.save(token=KEY, location='loc-saved', user='user-saved')
+        (self.root / 'accounts.json').write_text(json.dumps(FOUND))
+        self.assertEqual(self.call('/api/accounts/find', {})[0], 200)
+        self.assertEqual(json.loads((self.root / 'given-env.json').read_text()), ENV)
 
 
 class ResultsAndLibrary(AppCase):

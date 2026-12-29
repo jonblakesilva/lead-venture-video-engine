@@ -1,0 +1,12 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "1. Install everything", "type": "shell", "command": "npm install && python -m pip install -r requirements.txt -r requirements-media.txt", "problemMatcher": [] },
+    { "label": "2. Check this computer", "type": "shell", "command": "python scripts/doctor.py", "problemMatcher": [] },
+    { "label": "3. Open the app", "type": "shell", "command": "python scripts/app.py --open", "isBackground": true, "problemMatcher": [], "group": { "kind": "build", "isDefault": true } },
+    { "label": "Browse the asset library", "type": "shell", "command": "python scripts/assets.py sheet", "problemMatcher": [] },
+    { "label": "Show what is working (results)", "type": "shell", "command": "python scripts/learn.py report", "problemMatcher": [] },
+    { "label": "Preview every scene", "type": "shell", "command": "npm run studio", "isBackground": true, "problemMatcher": [] },
+    { "label": "Run the tests", "type": "shell", "command": "python -m unittest discover -s tests && npx tsc --noEmit", "problemMatcher": [], "group": "test" }
+  ]
+}

@@ -4,8 +4,10 @@ Runs on this computer only (127.0.0.1). It starts scripts/run.py for you, one vi
 shows the folders in out/runs. Nothing is sent to your social planner until you approve a run and
 press a send button. Scheduling also needs the word SCHEDULE typed in. Standard library only.
 
-The planner settings (HIGHLEVEL_TOKEN, HIGHLEVEL_LOCATION_ID, HIGHLEVEL_USER_ID) are read from the
-environment the app was started in. The app never asks for them, shows them or saves them.
+The planner connection is made in the page ("Connect your social planner"): the key is checked first,
+then kept in the system keychain or a private file outside this folder (scripts/connection.py). The
+three values can also be set in the environment (HIGHLEVEL_TOKEN, HIGHLEVEL_LOCATION_ID,
+HIGHLEVEL_USER_ID), which wins. The key is never sent back to the page, shown or logged.
 Which account each platform posts to is chosen in the page and kept in social.accounts.json, the
 same file `social_drafts.py accounts --save` writes.
 
@@ -15,6 +17,9 @@ import argparse, ast, datetime, json, mimetypes, os, queue, re, secrets, shutil,
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from zoneinfo import ZoneInfo
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import connection, social_drafts  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = Path(__file__).resolve().parent
@@ -36,6 +41,8 @@ PLAN_SENT = re.compile(r'(\S+) \(([a-z0-9_-]+)\): (?:draft saved|scheduled for .
 PLAN_NO_ACCOUNT = re.compile(r'(\S+): no account chosen for ([a-z0-9_-]+)$')
 PLAN_CANNOT = re.compile(r'(\S+): ([a-z0-9_-]+) cannot take this kind of post$')
 PLANNER_ENV = ('HIGHLEVEL_TOKEN', 'HIGHLEVEL_LOCATION_ID', 'HIGHLEVEL_USER_ID')
+PLANNER_ID = re.compile(r'[A-Za-z0-9_-]{4,64}')  # a Location ID or a user ID
+PLANNER_KEY = re.compile(r'[\x21-\x7e]{8,512}')  # one unbroken run of plain characters
 # Files a browser may be given from a run folder or public/. Nothing else is served.
 SERVED = {'.html', '.json', '.mp4', '.mov', '.m4v', '.webm', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.mp3', '.wav', '.m4a', '.srt', '.vtt', '.txt', '.log'}
 MEDIA = SERVED - {'.html', '.json', '.txt', '.log'}
@@ -174,6 +181,8 @@ class Workspace:
         self.accounts_file = self.root / 'social.accounts.json'  # the file social_drafts.py reads
         self.found_file = self.out / 'accounts-found.json'  # the last list of connected accounts, so names show without asking again
         self.found = None
+        self.planner = social_drafts  # check_connection and team_users: the only calls the app makes itself
+        self.users, self.connecting, self.trying, self._conn = [], False, '', None
         self.worker = threading.Thread(target=self._work, daemon=True)
         self.worker.start()
 
@@ -193,8 +202,129 @@ class Workspace:
                 profiles.append({'file': f.name, 'name': p['name'][:80], 'active': bool(active) and p.get('id') == active.get('id')})
         return {'name': str(active.get('name') or 'No brand set')[:80], 'profiles': profiles}
 
+    # ---- the connection to the planner
+    def conn(self):
+        """The three values and where each comes from. Read again only when the saved file changes."""
+        try:
+            stamp = connection.config_file().stat().st_mtime_ns
+        except OSError:
+            stamp = None
+        if self._conn is None or self._conn[0] != stamp:
+            self._conn = (stamp, connection.load(self.environ))
+        return self._conn[1]
+
     def missing_env(self):
-        return [k for k in PLANNER_ENV if not str(self.environ.get(k, '')).strip()]
+        found = self.conn()
+        return [name for key, name in connection.NAMES.items() if not found[key]]
+
+    def from_environment(self):
+        """True when any of the three is set in the environment: then the environment is in charge and the page only reports."""
+        return 'environment' in self.conn()['source'].values()
+
+    def connection_view(self):
+        """What the page may know about the connection. Never the key: only its last 4 characters."""
+        found = self.conn()
+        mode = 'environment' if self.from_environment() else 'saved' if found['token'] and found['location'] else 'none'
+        view = {'mode': mode, 'connected': bool(found['token'] and found['location']), 'name': found['name'][:120] if mode == 'saved' else '',
+                'ending': connection.masked(found['token']), 'stored': found['source']['token'], 'location': found['location'][:64],
+                'user': found['user'][:64], 'user_name': found['user_name'][:120] if found['source']['user'] == 'file' else '',
+                'in_environment': [name for key, name in connection.NAMES.items() if found['source'][key] == 'environment'],
+                'needs_user': mode == 'saved' and not found['user'], 'users': self.users if mode == 'saved' and not found['user'] else []}
+        return view
+
+    def editable(self):
+        if self.from_environment():
+            raise Refuse(409, 'The connection on this computer is set in the environment the app was started in, so it cannot be changed here. Change it there, then start the app again.')
+
+    def list_users(self, location, token):
+        """Returns (users, problem). A team that cannot be listed is not a failed connection."""
+        try:
+            users = [u for u in self.planner.team_users(location, token) if isinstance(u.get('id'), str) and PLANNER_ID.fullmatch(u['id'])][:200]
+        except SystemExit as e:
+            return [], self.plain(str(e), token)
+        except Exception:
+            return [], 'Your team could not be listed. Try again in a minute.'
+        return [{'id': u['id'], 'name': re.sub(r'[\x00-\x1f\x7f]', ' ', str(u.get('name') or '')).strip()[:120] or 'No name', 'email': re.sub(r'[\x00-\x1f\x7f]', ' ', str(u.get('email') or ''))[:200]} for u in users], ''
+
+    def settle_user(self, location, token):
+        """After the key is saved: pick the only team member, or hand the page the list to choose from."""
+        self.users, problem = self.list_users(location, token)
+        if len(self.users) == 1:
+            connection.save(user=self.users[0]['id'], user_name=self.users[0]['name'])
+            self.users = []
+        self._conn = None
+        return problem
+
+    def connect(self, data):
+        self.editable()
+        if not isinstance(data, dict) or not isinstance(data.get('token'), str) or not isinstance(data.get('location'), str):
+            raise Refuse(400, 'Bad request.')
+        token, location = data['token'].strip(), data['location'].strip()
+        pasted = re.search(r'/location/([A-Za-z0-9_-]+)', location)  # the whole address was pasted: take the part that matters
+        location = pasted.group(1) if pasted else location
+        if not PLANNER_KEY.fullmatch(token):
+            raise Refuse(400, 'Paste the whole Private Integration key. It is one long line with no spaces. Nothing was saved.')
+        if not PLANNER_ID.fullmatch(location):
+            raise Refuse(400, 'That Location ID does not look right. It is the part after /location/ in the address of your sub-account. Nothing was saved.')
+        with self.lock:
+            if self.connecting:
+                raise Refuse(409, 'A check is still going. Wait for it to finish.')
+            self.connecting, self.trying = True, token
+        try:
+            try:
+                name = self.planner.check_connection(token, location)
+            except SystemExit as e:
+                raise Refuse(400, self.plain(str(e), token) + ' Nothing was saved.')
+            except Exception:
+                raise Refuse(502, 'The key could not be checked. Try again in a minute. Nothing was saved.')
+            name = re.sub(r'[\x00-\x1f\x7f]', ' ', str(name or '')).strip()[:120]
+            try:
+                connection.save(token=token, location=location, user='', name=name, user_name='')
+            except (OSError, RuntimeError) as e:
+                raise Refuse(500, self.plain(f'The key works, but it could not be saved on this computer: {e}', token))
+            problem = self.settle_user(location, token)
+        finally:
+            with self.lock:
+                self.connecting, self.trying = False, ''
+        return {'connection': self.connection_view(), 'users_problem': problem}
+
+    def load_users(self):
+        """List the team again, for a connection saved earlier that still has nobody chosen."""
+        self.editable()
+        found = self.conn()
+        if not (found['token'] and found['location']):
+            raise Refuse(409, 'Connect your social planner first.')
+        problem = self.settle_user(found['location'], found['token'])
+        return {'connection': self.connection_view(), 'users_problem': problem}
+
+    def choose_user(self, data):
+        self.editable()
+        user = data.get('user') if isinstance(data, dict) else None
+        found = self.conn()
+        if not (found['token'] and found['location']):
+            raise Refuse(409, 'Connect your social planner first.')
+        if not isinstance(user, str) or not PLANNER_ID.fullmatch(user.strip()):
+            raise Refuse(400, 'Choose who posts go out as. Nothing was saved.')
+        user = user.strip()
+        listed = {u['id']: u['name'] for u in self.users}
+        if self.users and user not in listed:
+            raise Refuse(400, 'That person is not in the list from your social planner. Nothing was saved.')
+        connection.save(user=user, user_name=listed.get(user, ''))
+        self.users, self._conn = [], None
+        return {'connection': self.connection_view(), 'users_problem': ''}
+
+    def disconnect(self):
+        self.editable()
+        try:
+            connection.forget()
+        except OSError as e:
+            raise Refuse(500, self.plain(f'The saved connection could not be removed: {e}'))
+        self.users, self._conn = [], None
+        return {'connection': self.connection_view()}
+
+    def planner_env(self):
+        """The environment for a social_drafts.py process: what the app was started with, plus the saved connection."""
+        return {**connection.env_for_subprocess(self.environ), 'PYTHONUNBUFFERED': '1'}
 
     # ---- where posts go
     def chosen(self):
@@ -237,15 +367,19 @@ class Workspace:
 
     def missing_message(self, lead):
         missing = self.missing_env()
+        if not self.from_environment():
+            if missing == ['HIGHLEVEL_USER_ID']:
+                return lead + ' Choose who posts go out as under "Connect your social planner" first.'
+            return lead + ' Your social planner is not connected yet. Use "Connect your social planner" under Where posts go.'
         return lead + ' These settings are missing on this computer: ' + ', '.join(missing) + '. Ask the person who set this up to add them, then start the app again.'
 
     def find_accounts(self):
         missing = self.missing_env()
-        if missing:
+        if set(missing) - {'HIGHLEVEL_USER_ID'}:  # listing accounts does not need to know who posts go out as
             raise Refuse(412, self.missing_message('Nothing was looked up.'), missing=missing)
         try:
             r = subprocess.run([*self.tools['send'], 'accounts', '--json'], cwd=self.root, capture_output=True, text=True, encoding='utf-8', errors='replace',
-                               stdin=subprocess.DEVNULL, timeout=90, env={**self.environ, 'PYTHONUNBUFFERED': '1'})
+                               stdin=subprocess.DEVNULL, timeout=90, env=self.planner_env())
         except subprocess.TimeoutExpired:
             raise Refuse(504, 'Your social planner took too long to answer. Try again in a minute.')
         except OSError as e:
@@ -297,7 +431,7 @@ class Workspace:
             jobs = [self.job_view(j) for j in self.jobs[-12:]]
         runs, where, missing = self.list_runs(), self.where(), self.missing_env()
         return {'looks': looks(self.tools['run'][-1]), 'brand': self.brand(), 'uploads': uploads, 'jobs': jobs, 'runs': runs,
-                'planner': {'missing': missing, 'accounts': bool(where['chosen']), **where},
+                'planner': {'missing': missing, 'accounts': bool(where['chosen']), 'connection': self.connection_view(), **where},
                 'checklist': {'settings': not missing, 'accounts': bool(where['chosen']), 'reviewed': any(r['approved'] is True for r in runs)},
                 'library': (self.public / 'library' / 'library.json').is_file(), 'platforms': PLATFORMS, 'max_mb': MAX_VIDEO // 1024 ** 2}
 
@@ -536,10 +670,12 @@ class Workspace:
         return {'saved': True, 'approved': new['approved'], 'posts': len(posts)}
 
     # ---- send
-    def plain(self, line):
+    def plain(self, line, *secret):
         """A tool's output line, safe to show: no secret values, and the planner is not named."""
-        for key in PLANNER_ENV:
-            value = str(self.environ.get(key, '')).strip()
+        found = self.conn()
+        # The values in use (from the environment or the saved connection), plus a key that is being checked right now.
+        for value in sorted({*(found[k] for k in connection.NAMES), self.trying, *secret}, key=len, reverse=True):
+            value = str(value or '').strip()
             if len(value) >= 4:
                 line = line.replace(value, '[hidden]')
         line = re.sub(r"(?:Go)?HighLevel's Social Planner|the Social Planner|(?:Go)?HighLevel", 'your social planner', line)
@@ -580,7 +716,7 @@ class Workspace:
     def _send(self, task, cmd):
         try:
             proc = subprocess.Popen(cmd, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
-                                    encoding='utf-8', errors='replace', env={**self.environ, 'PYTHONUNBUFFERED': '1'})
+                                    encoding='utf-8', errors='replace', env=self.planner_env())
             with proc.stdout:
                 for line in proc.stdout:
                     if line.strip() and len(task['lines']) < 500:
@@ -824,6 +960,14 @@ def make_handler(ws):
                     self.send_json(ws.send(parts[2], self.json_body()), 202)
                 elif len(parts) == 4 and parts[:2] == ['api', 'runs'] and parts[3] == 'results':
                     self.send_json(ws.import_results(parts[2], (query.get('platform') or [''])[0], self.body(MAX_CSV)))
+                elif parts == ['api', 'connect']:
+                    self.send_json(ws.connect(self.json_body()))
+                elif parts == ['api', 'connect', 'users']:
+                    self.send_json(ws.load_users())
+                elif parts == ['api', 'connect', 'user']:
+                    self.send_json(ws.choose_user(self.json_body()))
+                elif parts == ['api', 'disconnect']:
+                    self.send_json(ws.disconnect())
                 elif parts == ['api', 'accounts', 'find']:
                     self.send_json(ws.find_accounts())
                 elif parts == ['api', 'accounts']:

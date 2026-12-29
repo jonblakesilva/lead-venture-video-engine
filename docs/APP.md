@@ -14,7 +14,7 @@ The page only works on this computer. Other people on your network cannot open i
 
 ## What each part does
 
-**First time here.** Three ticks at the top: the sending settings are found, at least one account is chosen, and one run has been approved. Each tick shows the real state of this computer. When all three are green the strip says "You are set up".
+**First time here.** Three ticks at the top: the sending settings are found, at least one account is chosen, and one run has been approved. Until sending is set up, the first tick links to the Connect card. Each tick shows the real state of this computer. When all three are green the strip says "You are set up".
 
 **Turn a video into posts.** Drop a video (MP4, MOV, M4V or WEBM, up to 4 GB). It is copied to `out/uploads/`. Fill in the speaker name, how many shorts (0 to 6), the shorts style, the card look, the first posting day, the posting time and the timezone. "Let my results decide" uses what has done best for you so far. Press **Make my posts**.
 
@@ -29,12 +29,22 @@ The page only works on this computer. Other people on your network cannot open i
 - **Add results for this run** takes the export file (CSV) from a platform and adds the numbers to what the engine has learned.
 - **Load a saved schedule file** is for a `schedule.json` you downloaded earlier.
 
+**Connect your social planner.** The card at the top of "Where posts go". Paste your **Private Integration key** and your **Location ID**, then press **Test and save**. Full steps, permissions and fixes are in [CONNECT.md](CONNECT.md).
+
+- The key is checked first, by asking your planner for the location. If it is not accepted, the card says why in plain words and nothing is saved.
+- If your team has one person, posts go out as that person. If it has more, pick one under **Posts go out as**. If the team cannot be listed, the card says which permission to add and lets you paste the user ID.
+- Right after connecting, the app looks up your connected accounts for you.
+- The card then shows: "Connected to NAME · key ending 1a2b · stored in your system keychain" (or "a private file on this computer").
+- **Disconnect** removes the saved key from this computer. Your account choices stay.
+- The key field is never filled in for you and the key is never sent back to the page. The page only ever gets the last 4 characters.
+- If any of the three values is set in the environment the app was started in, the card only reports ("set in your environment") and cannot be changed.
+
 **Where posts go.** Press **Find my connected accounts** to ask your social planner which accounts are connected. Each platform (Instagram, Facebook, TikTok, YouTube, LinkedIn, Google Business Profile, Pinterest, and any other your planner returns) gets a list of its accounts, by name, plus "Do not post here". The account ID is shown small under the list. Press **Save where posts go** to keep your choices. A platform with no account is skipped when you send.
 
 - Choices are saved in `social.accounts.json` in the project folder, the same file and shape `social_drafts.py accounts --save` writes (`{"instagram": "ACCOUNT_ID"}`). It is git-ignored. Saving replaces the whole file with what the page shows.
 - The last list of accounts is kept in `out/accounts-found.json` (names and IDs only, never the token), so names show when the app starts again. Opening the page never calls your planner. Only the Find button does.
 - You can only save an account that was in the last list, or one that is already saved.
-- If the three settings are missing, the button is off, the page says which ones are missing, and nothing is called.
+- Until your planner is connected, the button is off and nothing is called. Accounts can be looked up before "Posts go out as" is chosen. Sending cannot.
 
 **What is working.** Shows which looks, styles and times have done best, from the numbers you added.
 
@@ -48,9 +58,16 @@ The app shows the active brand but cannot change it. The brand lives in one file
 python scripts/white_label.py --from profiles/NAME.json --activate
 ```
 
-## Sending needs three settings
+## Sending needs three values
 
-Drafts and scheduling use three settings from the environment the app was started in: `HIGHLEVEL_TOKEN`, `HIGHLEVEL_LOCATION_ID` and `HIGHLEVEL_USER_ID`. If any are missing the page says which ones, and nothing is sent. The app never asks for them, never shows them and never saves them. Set them in the terminal before you start the app.
+Drafts and scheduling need the key, the Location ID and who posts go out as. There are two ways to give them, and `scripts/connection.py` is the one place that works out the answer:
+
+1. **The Connect card** (the easy way). The key goes in your system keychain when the optional `keyring` package is installed and works. Otherwise it goes in a private file outside this folder (`connection.json` in your user settings folder, readable only by you on macOS and Linux). The Location ID and user ID go in that same file. Nothing is written inside the project.
+2. **The environment.** Set `HIGHLEVEL_TOKEN`, `HIGHLEVEL_LOCATION_ID` and `HIGHLEVEL_USER_ID` before you start the app. The environment always wins.
+
+If something is missing the page says so and nothing is sent. The key never appears in the page, in `/api/state`, in the lines a tool prints, in error messages or in `app.log`: any tool output that contains it has it replaced with `[hidden]`.
+
+`python scripts/connection.py status` shows which values are set and where each comes from (never the key). `set` and `forget` do the same job as the card from a terminal. `scripts/social_drafts.py` reads the same connection, so the command line works after you connect in the app.
 
 The accounts to post to are chosen in the page, under **Where posts go**. The terminal still works too: `python scripts/social_drafts.py accounts --save instagram="yourhandle"` (note that this replaces the saved choices with only the ones you name). `accounts --json` prints the connected accounts as data. Until an account is chosen every post is skipped and the page says so.
 
@@ -62,7 +79,8 @@ The accounts to post to are chosen in the page, under **Where posts go**. The te
 - Change the media files of a post. A saved plan must have the same posts and the same files as the run.
 - Show files from outside `out/` and `public/`.
 - Accept a change from another website. Every change needs a secret that is made new each time the app starts and exists only in the page it serves.
-- Call out to the internet. Only the send buttons and **Find my connected accounts** do, through `scripts/social_drafts.py`.
+- Call out to the internet. Only the send buttons, **Find my connected accounts**, **Test and save** and **Load my team** do, through `scripts/social_drafts.py`. Test and save and Load my team only read (your location and your team list).
+- Save a key that did not work, or show a saved key.
 
 ## Not built yet
 
@@ -74,7 +92,7 @@ The accounts to post to are chosen in the page, under **Where posts go**. The te
 ## Tests
 
 ```
-python -m unittest tests.test_app
+python -m unittest tests.test_app tests.test_connection
 ```
 
-They use stand-in commands in a temporary folder. Nothing is rendered and nothing is sent.
+They use stand-in commands and a stand-in planner in temporary folders. Nothing is rendered, nothing is sent and nothing is asked of the real planner. The saved connection is pointed at a temporary folder (`LVVE_CONFIG_DIR`), so your real one is never touched.

@@ -20,7 +20,7 @@ p{margin:6px 0}
 label,legend{display:block;font-weight:600;margin:0 0 6px;padding:0}
 .hint{display:block;font-weight:400;color:#4a5674;font-size:14px;margin-top:4px}
 input,select,button,textarea{font:inherit;color:inherit}
-input[type=text],input[type=date],input[type=time],select{width:100%;min-height:48px;padding:10px 12px;border:1px solid #b9c0cf;border-radius:10px;background:#fff}
+input[type=text],input[type=password],input[type=date],input[type=time],select{width:100%;min-height:48px;padding:10px 12px;border:1px solid #b9c0cf;border-radius:10px;background:#fff}
 input[type=file]{width:100%;font-size:15px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:20px}
 .wide{grid-column:1/-1}
@@ -73,10 +73,19 @@ details summary{cursor:pointer;font-weight:600;padding:6px 0}
 .ticks li.done::before{content:"\2713";background:#15803d;border-color:#15803d}
 .ticks b{overflow-wrap:anywhere}
 .ticks span{grid-column:2;color:#4a5674;font-size:14px;overflow-wrap:anywhere}
-.ticks a,.plan a,.sum a{color:#0F1E4A;font-weight:600}
+.ticks a,.plan a,.sum a,.note a{color:#0F1E4A;font-weight:600}
 .where{display:grid;grid-template-columns:1fr 1fr;gap:16px 18px;margin-top:16px}
 .where small{display:block;color:#4a5674;font-size:13px;margin-top:4px;overflow-wrap:anywhere}
 .where small:empty{display:none}
+.connect{margin-top:16px;gap:14px;scroll-margin-top:16px}
+.connect .fields{display:grid;grid-template-columns:1fr 1fr;gap:16px 18px}
+.connect .status{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:0}
+.connect .status b{overflow-wrap:anywhere}
+.connect .problem{margin:0}
+.perms{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.perms label{display:grid;grid-template-columns:24px 1fr;gap:10px;align-items:start;font-weight:400;margin:0}
+.perms input{width:20px;height:20px;margin:3px 0 0}
+.perms code{display:inline-block;margin:2px 4px 0 0}
 .sum{font-weight:600}
 ul.plan{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:15px}
 ul.plan li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:8px 12px;border:1px solid #e3e6ec;border-radius:10px}
@@ -84,7 +93,7 @@ ul.plan b{min-width:96px}
 ul.plan .skip{color:#7f1d1d}
 [hidden]{display:none!important}
 footer{width:min(100% - 28px,860px);margin:0 auto 40px;color:#4a5674;font-size:15px}
-@media(max-width:640px){ol.steps li{flex-wrap:wrap}ol.steps li small{flex-basis:100%;margin-left:26px;text-align:left}.grid,.where,.ticks{grid-template-columns:1fr}section{padding:18px}.main{width:100%}.run .btn{flex:1 1 100%}}
+@media(max-width:640px){ol.steps li{flex-wrap:wrap}ol.steps li small{flex-basis:100%;margin-left:26px;text-align:left}.grid,.where,.ticks,.connect .fields{grid-template-columns:1fr}.connect .btn{flex:1 1 100%}section{padding:18px}.main{width:100%}.run .btn{flex:1 1 100%}}
 </style>
 <header><div><h1>Video to posts</h1><p id="brandline">Runs on this computer only</p></div></header>
 <main>
@@ -197,7 +206,55 @@ footer{width:min(100% - 28px,860px);margin:0 auto 40px;color:#4a5674;font-size:1
 
 <section aria-labelledby="h-where" id="where">
   <h2 id="h-where">Where posts go</h2>
-  <p class="soft">Pick the account each platform posts to. A platform set to "Do not post here" is skipped when you send.</p>
+  <p class="soft">Connect your social planner once, then pick the account each platform posts to.</p>
+  <div class="box connect" id="connect">
+    <h3 id="h-connect">Connect your social planner</h3>
+    <p class="status" id="connstate" role="status"><span class="tag" id="conntag">Checking...</span> <b id="connline"></b></p>
+    <p class="soft" id="conndetail" hidden></p>
+    <form id="connform" novalidate hidden>
+      <div class="fields">
+        <div>
+          <label for="ckey">Private Integration key</label>
+          <input type="password" id="ckey" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="512">
+          <span class="hint">In your sub-account, open Settings, then Private Integrations, and create one. Copy the key and paste it here. It is checked first, then kept on this computer only.</span>
+        </div>
+        <div>
+          <label for="cloc">Location ID</label>
+          <input type="text" id="cloc" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="300">
+          <span class="hint">Open your sub-account in the browser. The Location ID is the part after /location/ in the address.</span>
+        </div>
+      </div>
+      <details style="margin-top:12px">
+        <summary>What the key needs permission for</summary>
+        <p class="soft">When you create the key, tick these. Names can differ slightly: tick the ones that match.</p>
+        <ul class="perms">
+          <li><label><input type="checkbox"><span>View and edit social planner posts<br><code>socialplanner/post.readonly</code><code>socialplanner/post.write</code></span></label></li>
+          <li><label><input type="checkbox"><span>View social planner accounts<br><code>socialplanner/account.readonly</code></span></label></li>
+          <li><label><input type="checkbox"><span>View and upload media<br><code>medias.readonly</code><code>medias.write</code></span></label></li>
+          <li><label><input type="checkbox"><span>View users<br><code>users.readonly</code></span></label></li>
+          <li><label><input type="checkbox"><span>View locations<br><code>locations.readonly</code></span></label></li>
+        </ul>
+        <p class="soft">These boxes are only here to help you keep your place. The full steps are in docs/CONNECT.md in the project folder.</p>
+      </details>
+      <p class="row" style="margin-top:14px"><button class="btn dark" id="cgo">Test and save</button> <span class="soft" id="chint">Nothing is saved unless the key works.</span></p>
+    </form>
+    <div id="connuser" hidden>
+      <div id="cuserlist">
+        <label for="cuser">Posts go out as</label>
+        <select id="cuser"></select>
+        <span class="hint">Pick the person in your team that drafts and scheduled posts are made as.</span>
+      </div>
+      <div id="cusertype" hidden>
+        <label for="cuserid">User ID that posts go out as</label>
+        <input type="text" id="cuserid" autocomplete="off" spellcheck="false" maxlength="64">
+        <span class="hint">Your team could not be listed. Give the key the View Users permission and press Load my team, or paste the user ID here.</span>
+      </div>
+      <p class="row" style="margin-top:12px"><button class="btn dark" id="cusergo">Save who posts go out as</button> <button class="btn" id="cuserload" hidden>Load my team</button></p>
+    </div>
+    <p class="problem" id="connmsg" role="alert" hidden></p>
+    <p class="row" id="connoff" hidden><button class="btn" id="cdisc">Disconnect</button> <span class="soft">Removes the saved key from this computer. Your accounts and posts are not touched.</span></p>
+  </div>
+  <p class="soft" style="margin-top:18px">A platform set to "Do not post here" is skipped when you send.</p>
   <p class="note" id="wherenote" hidden></p>
   <p class="row"><button class="btn" id="find">Find my connected accounts</button> <span id="findmsg" role="status" class="soft"></span></p>
   <div class="where" id="wherelist"></div>
@@ -425,11 +482,16 @@ function drawRuns(runs){
 /* ---- first time checklist and where posts go */
 const NAMES={instagram:'Instagram',facebook:'Facebook',tiktok:'TikTok',youtube:'YouTube',linkedin:'LinkedIn',google:'Google Business Profile',pinterest:'Pinterest'}
 const pretty=p=>NAMES[p]||p[0].toUpperCase()+p.slice(1)
-const missingText=miss=>'Missing settings: '+miss.join(', ')+'. Ask the person who set this up to add them, then start the app again.'
+const notReady=s=>{
+  const c=s.planner.connection, miss=s.planner.missing
+  if(!miss.length)return ''
+  if(c.mode==='environment')return 'Missing settings: '+miss.join(', ')+'. They are set in the environment the app was started in. Add them there, then start the app again.'
+  return c.connected?'Choose who posts go out as.':'Your social planner is not connected yet.'
+}
 function drawChecklist(s){
   const set=(id,done,text,link)=>{const li=$(id);li.className=done?'done':'';const sp=li.querySelector('span');sp.replaceChildren((done?'Done. ':'Not yet. ')+text);if(link&&!done)sp.append(' ',el('a',{href:link[0],textContent:link[1]}))}
   const c=s.checklist, picked=Object.keys(s.planner.chosen)
-  set('#ck-settings',c.settings,c.settings?'This computer has what it needs to send.':missingText(s.planner.missing))
+  set('#ck-settings',c.settings,c.settings?'This computer has what it needs to send.':notReady(s),s.planner.connection.mode==='environment'?null:['#connect',s.planner.connection.connected?'Finish it under Connect your social planner.':'Connect your social planner.'])
   set('#ck-accounts',c.accounts,c.accounts?'Posting to '+picked.map(pretty).join(', ')+'.':'No account is chosen, so every post would be skipped.',['#where','Choose them under Where posts go.'])
   set('#ck-reviewed',c.reviewed,c.reviewed?'You have approved a run.':'Make a run, open Review, check the posts, then press Approve.')
   const all=c.settings&&c.accounts&&c.reviewed
@@ -438,10 +500,13 @@ function drawChecklist(s){
 }
 let whereSig='', whereDirty=false
 function drawWhere(pl,force){
-  const miss=state.planner.missing
-  $('#wherenote').hidden=!miss.length;$('#find').disabled=!!miss.length
-  if(miss.length)$('#wherenote').textContent='Your accounts cannot be looked up on this computer yet. '+missingText(miss)
-  if(!$('#findmsg').textContent&&!miss.length)$('#findmsg').textContent=pl.checked?'Last looked up '+pl.checked+'.':'Press this to fill the lists below with your accounts.'
+  const on=pl.connection.connected, envGap=pl.connection.mode==='environment'&&!on, FIRST='Connect your social planner above first.'
+  $('#wherenote').hidden=!envGap;$('#find').disabled=!on||finding
+  if(envGap)$('#wherenote').textContent='Your accounts cannot be looked up on this computer yet. '+notReady(state)
+  const fm=$('#findmsg')
+  if(!on&&!envGap)fm.textContent=FIRST
+  else if(fm.textContent===FIRST||envGap)fm.textContent=''
+  if(!fm.textContent&&on)fm.textContent=pl.checked?'Last looked up '+pl.checked+'.':'Press this to fill the lists below with your accounts.'
   const sig=JSON.stringify([pl.platforms,pl.found,pl.chosen])
   if(!force&&(sig===whereSig||whereDirty))return
   whereSig=sig;whereDirty=false
@@ -460,8 +525,9 @@ function drawWhere(pl,force){
     box.append(el('div',{},el('label',{htmlFor:'acc-'+p,textContent:pretty(p)}),sel,small))
   }
 }
+let finding=false
 $('#find').onclick=async()=>{
-  const b=$('#find');b.disabled=true;$('#findmsg').textContent='Looking up your accounts...'
+  const b=$('#find');finding=true;b.disabled=true;$('#findmsg').textContent='Looking up your accounts...'
   try{
     const d=await post('/api/accounts/find')
     Object.assign(state.planner,d)
@@ -470,7 +536,72 @@ $('#find').onclick=async()=>{
     if(dirty){for(const s of document.querySelectorAll('#wherelist select'))if(keep[s.dataset.platform]!==undefined&&[...s.options].some(o=>o.value===keep[s.dataset.platform])){s.value=keep[s.dataset.platform];s.onchange()}}
     $('#findmsg').textContent=d.found.length?'Found '+d.found.length+(d.found.length===1?' connected account.':' connected accounts.')+' Pick one for each platform, then save.':'No connected accounts were found. Connect them in your social planner first, then try again.'
   }catch(e){$('#findmsg').textContent=e.message}
-  b.disabled=!!state.planner.missing.length
+  finding=false;b.disabled=!state.planner.connection.connected
+}
+
+/* ---- connect your social planner. The key goes to this computer only and never comes back to the page. */
+const STORED={keychain:'stored in your system keychain',file:'stored in a private file on this computer',environment:'set in your environment'}
+let connSig='', connBusy=false
+const connSay=text=>{const m=$('#connmsg');m.textContent=text||'';m.hidden=!text}
+function drawConnect(c,force){
+  const sig=JSON.stringify([c,state.planner.missing])
+  if(!force&&sig===connSig)return
+  connSig=sig
+  const env=c.mode==='environment', on=c.mode==='saved'
+  const tag=$('#conntag'), line=$('#connline'), detail=$('#conndetail')
+  if(on){
+    tag.textContent=c.needs_user?'One more step':'Connected';tag.className='tag'+(c.needs_user?'':' ok')
+    line.textContent=['Connected to '+(c.name||'your location'),c.ending?'key ending '+c.ending:'',STORED[c.stored]||''].filter(Boolean).join(' \u00b7 ')
+    detail.textContent=['Location ID: '+c.location,c.user?'Posts go out as: '+(c.user_name||c.user):''].filter(Boolean).join(' \u00b7 ')
+  }else if(env){
+    const miss=state.planner.missing, ok=!miss.length
+    tag.textContent=ok?'Connected':'Not finished';tag.className='tag'+(ok?' ok':'')
+    line.textContent=[ok?'Connected':'Still missing: '+miss.join(', '),c.ending?'key ending '+c.ending:'',STORED.environment].filter(Boolean).join(' \u00b7 ')
+    detail.textContent=(c.location?'Location ID: '+c.location+'. ':'')+'These are set in the environment the app was started in ('+c.in_environment.join(', ')+'), so they cannot be changed here. To use this card instead, remove them there and start the app again.'
+  }else{
+    tag.textContent='Not connected';tag.className='tag'
+    line.textContent='Paste your key and Location ID. It takes about a minute.'
+    detail.textContent=''
+  }
+  detail.hidden=!detail.textContent
+  $('#connform').hidden=env||on
+  $('#connoff').hidden=!on
+  const pick=$('#connuser');pick.hidden=!(on&&c.needs_user)
+  if(!pick.hidden){
+    const sel=$('#cuser'), keep=sel.value
+    sel.replaceChildren(el('option',{value:'',textContent:'Choose a person'}),...c.users.map(u=>el('option',{value:u.id,textContent:u.name+(u.email?' ('+u.email+')':'')})))
+    if(c.users.some(u=>u.id===keep))sel.value=keep
+    $('#cuserlist').hidden=!c.users.length;$('#cusertype').hidden=$('#cuserload').hidden=!!c.users.length
+  }
+}
+async function connStep(path,body,button,working){
+  if(connBusy)return null
+  connBusy=true;button.disabled=true;connSay('');const was=button.textContent;button.textContent=working
+  let d=null
+  try{d=await post(path,body);state.planner.connection=d.connection;drawConnect(d.connection,true);if(d.users_problem)connSay(d.users_problem)}
+  catch(e){connSay(e.message)}
+  connBusy=false;button.disabled=false;button.textContent=was
+  return d
+}
+$('#connform').onsubmit=async e=>{
+  e.preventDefault()
+  const key=$('#ckey').value.trim(), loc=$('#cloc').value.trim()
+  if(!key||!loc){connSay('Paste the key and the Location ID first.');(key?$('#cloc'):$('#ckey')).focus();return}
+  const d=await connStep('/api/connect',{token:key,location:loc},$('#cgo'),'Checking your key...')
+  if(!d){$('#ckey').focus();$('#ckey').select();return}
+  $('#ckey').value='';$('#cloc').value=''
+  await refresh()
+  if(d.connection.connected)$('#find').onclick()
+}
+$('#cusergo').onclick=async()=>{
+  const id=$('#cuserlist').hidden?$('#cuserid').value.trim():$('#cuser').value
+  if(!id){connSay('Choose who posts go out as first.');return}
+  if(await connStep('/api/connect/user',{user:id},$('#cusergo'),'Saving...')){$('#cuserid').value='';refresh()}
+}
+$('#cuserload').onclick=async()=>{if(await connStep('/api/connect/users',{},$('#cuserload'),'Loading your team...'))refresh()}
+$('#cdisc').onclick=async()=>{
+  if(!confirm('Disconnect your social planner? The saved key is removed from this computer. Nothing can be sent until you connect again.'))return
+  if(await connStep('/api/disconnect',{},$('#cdisc'),'Disconnecting...')){$('#findmsg').textContent='';refresh()}
 }
 $('#savewhere').onclick=async()=>{
   const b=$('#savewhere');b.disabled=true;$('#savemsg').textContent='Saving...'
@@ -501,11 +632,11 @@ async function refresh(){
     const pick=$('#pick'),keep=pick.value
     pick.replaceChildren(el('option',{value:'',textContent:'Choose a video'}),...state.uploads.map(u=>el('option',{value:u.file,textContent:u.file+' ('+u.mb+' MB)'})))
     pick.value=state.uploads.some(u=>u.file===keep)?keep:'';$('#earlier').hidden=!state.uploads.length
-    const miss=state.planner.missing
-    $('#plannernote').hidden=!miss.length
-    if(miss.length)$('#plannernote').textContent='Sending is not set up on this computer yet. Missing settings: '+miss.join(', ')+'. You can still make and review posts. Ask the person who set this up to add them, then start the app again.'
+    const gap=notReady(state), note=$('#plannernote')
+    note.hidden=!gap
+    if(gap){note.replaceChildren('Sending is not set up on this computer yet. '+gap+' You can still make and review posts.');if(state.planner.connection.mode!=='environment')note.append(' ',el('a',{href:'#connect',textContent:'Go to Connect your social planner.'}))}
     $('#lib').hidden=!state.library
-    drawChecklist(state);drawWhere(state.planner)
+    drawChecklist(state);if(!connBusy)drawConnect(state.planner.connection);drawWhere(state.planner)
     drawJobs(state.jobs);drawRuns(state.runs)
     if(first&&location.hash){const t=document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView()}
     first=false
