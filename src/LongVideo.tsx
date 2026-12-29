@@ -3,6 +3,7 @@ import {AbsoluteFill, Audio, Img, OffthreadVideo, Sequence, staticFile, useCurre
 import {BrandContext, BrandInput, alpha, resolveBrand, useBrand} from './brand';
 import {CaptionStyle, Captions, Word} from './Captions';
 import {ensureFonts} from './fonts';
+import {Logo} from './Logo';
 import {Music} from './Music';
 import {StageSize, inOut} from './motion';
 import {Scene, SceneData} from './scenes';
@@ -115,7 +116,7 @@ export const LongVideo: React.FC<LongProps> = (props) => {
         {video && multi && <Audio src={staticFile(props.audio || video)} />}
         {!video && <div style={{position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 44 * (height / 1080), color: b.muted}}>Add your footage</div>}
         {music && <Music src={music} volume={musicVolume} duck={props.musicDuck} words={words} />}
-        {props.showBrand !== false && <div style={{position: 'absolute', top: '5%', left: '5%', fontSize: 34 * (height / 1080), color: b.accent, fontWeight: 900, textShadow: '0 2px 10px rgba(0,0,0,.6)'}}>{b.name}</div>}
+        {props.showBrand !== false && <div style={{position: 'absolute', top: '5%', left: '5%', fontSize: 34 * (height / 1080), color: b.accent, fontWeight: 900, textShadow: '0 2px 10px rgba(0,0,0,.6)'}}>{b.logo ? <Logo height={84 * (height / 1080)} /> : b.name}</div>}
         {chapters.map((c, i) => (
           <Sequence key={'c' + i} from={sec(c.start)} durationInFrames={Math.round(fps * 3.5)} layout="none"><Chapter title={c.title} index={i} /></Sequence>
         ))}

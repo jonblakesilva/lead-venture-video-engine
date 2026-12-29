@@ -26,7 +26,7 @@
 - [x] Local B-roll and motion cards matched to spoken phrases. Cards sit in a fixed spot and can cover a face; check each one.
 - [x] Three framing styles, letter decks and the Editorial short style
 - [x] Content type detection and platform exports
-- [ ] HighLevel drafts: built and tested against a stand-in server, not yet against a real account
+- [x] HighLevel drafts. One text-only draft was saved to a real Social Planner through the HighLevel connector, with the same fields social_drafts.py sends. The script's own token login and image upload have only been tested against a stand-in server.
 - [x] HyperFrames adapter (pinned) and 40 distinct animations
 - [x] Sound library (eight generated effects) and template importer
 - [x] Content multiplier structured exports with transcript checks
@@ -40,4 +40,5 @@
 - [ ] Real footage for multicamera, B-roll cards and letter decks
 - [ ] Choose a repository license (owner decision)
 - [x] Brand colors matched to the website source
-- [ ] Confirm logo file (owner decision)
+- [x] Logo from the website (public/brand/logo.webp), used on videos, outros and cards
+- [x] Quote cards and a carousel from one recording (content_pack.py), run on the real 3:55 talk. The automatic picks were rough, so the final lines were chosen by an AI agent.

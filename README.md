@@ -56,7 +56,14 @@ python scripts/qc.py out/short.mp4 out/review --expect 1080x1920
 python scripts/export_platforms.py out/short.mp4 out/upload
 ```
 
-Face tracking needs `pip install -r requirements-media.txt`. Nothing is published automatically.
+Turn the same recording into quote cards and a carousel:
+
+```sh
+python scripts/content_pack.py public/edited.mp4 edited.json out/pack --speaker "Your name"
+# Edit out/pack/plan.json, then run the same command with --check
+```
+
+Face tracking and picking photos need `pip install -r requirements-media.txt`. Nothing is published automatically.
 
 ## Scene library
 
@@ -78,7 +85,7 @@ All scenes read brand.config.json. To rebrand, run `python scripts/white_label.p
 
 ## Status
 
-Beta. The workflow passes automated tests on synthetic footage. One real phone recording (2:30, one speaker) went from transcript to finished vertical short in December 2026. An AI agent planned the cuts and graphics, and a person should still watch every video with sound before posting. A real 3:55 widescreen talk also went through the review page and the long video composition. Multiple cameras, B-roll cards, letter decks and the HighLevel drafts have not been tried on real material. See the [checklist](docs/IMPLEMENTATION_CHECKLIST.md) and [audit](docs/AUDIT.md) for known limits.
+Beta. The workflow passes automated tests on synthetic footage. One real phone recording (2:30, one speaker) went from transcript to finished vertical short in December 2026. An AI agent planned the cuts and graphics, and a person should still watch every video with sound before posting. A real 3:55 widescreen talk also went through the review page and the long video composition. Multiple cameras, B-roll cards and letter decks have not been tried on real material. One text-only HighLevel draft has been saved to a real account. See the [checklist](docs/IMPLEMENTATION_CHECKLIST.md) and [audit](docs/AUDIT.md) for known limits.
 
 ## Licensing
 

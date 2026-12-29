@@ -2,6 +2,7 @@ import React from 'react';
 import {Img, staticFile} from 'remotion';
 import QRCode from 'qrcode';
 import {alpha, mix, onColor, useBrand} from '../brand';
+import {Logo} from '../Logo';
 import {Eyebrow, Headline, Panel, Stage, formatNumber, inOut, ramp, rise, useMotion} from '../motion';
 import {SceneComponent} from './types';
 
@@ -214,6 +215,7 @@ export const BrandedOutro: SceneComponent = ({title, subtitle, url, image}) => {
   return (
     <Stage center>
       {image && <Img src={staticFile(image)} style={{height: 180, marginBottom: 36, transform: `scale(${pop(0, 12)})`}} />}
+      {!image && b.logo && <div style={{marginBottom: 40, transform: `scale(${pop(0, 12)})`}}><Logo height={190} /></div>}
       <div style={{position: 'relative', padding: '10px 30px'}}>
         <div style={{fontSize: name.length > 16 ? 96 : 128, fontWeight: 900, letterSpacing: -3, lineHeight: 1.05, clipPath: `inset(0 ${100 - wipe * 100}% 0 0)`}}>{name}</div>
         <div style={{position: 'absolute', top: 0, bottom: 0, left: `${out * 100}%`, right: `${100 - wipe * 100}%`, background: b.accent, borderRadius: 10}} />

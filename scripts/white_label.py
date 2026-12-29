@@ -28,7 +28,7 @@ def contrast(a, b):
     return (hi + 0.05) / (lo + 0.05)
 
 
-def build(name, accent, background='#111827', foreground='#ffffff', muted=None, heading='Inter', mono='JetBrains Mono', cta='', logo=None):
+def build(name, accent, background='#111827', foreground='#ffffff', muted=None, heading='Inter', mono='JetBrains Mono', cta='', logo=None, url=''):
     colors = {'background': background, 'foreground': foreground, 'accent': accent, 'muted': muted or '#9aa7bd'}
     for key, value in colors.items():
         if not HEX.fullmatch(value):
@@ -43,7 +43,7 @@ def build(name, accent, background='#111827', foreground='#ffffff', muted=None, 
     if problems:
         raise ValueError('; '.join(problems))
     slug = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')
-    return {'id': slug, 'name': name.strip(), 'verified': False, 'colors': colors, 'fonts': {'heading': heading, 'body': heading, 'mono': mono}, 'logo': logo, 'cta': cta,
+    return {'id': slug, 'name': name.strip(), 'verified': False, 'colors': colors, 'fonts': {'heading': heading, 'body': heading, 'mono': mono}, 'logo': logo, 'cta': cta, 'url': url,
             'notes': 'Inter and JetBrains Mono are bundled. Any other font must be installed on the render machine and licensed by you.'}
 
 
@@ -51,6 +51,9 @@ def activate(profile, root=ROOT):
     config = {k: profile[k] for k in ('id', 'name', 'colors', 'fonts')}
     config['fonts'].setdefault('mono', 'JetBrains Mono')
     config['cta'] = profile.get('cta', '')
+    # Always written, so the previous brand's logo and address never carry over.
+    config['logo'] = profile.get('logo') or ''
+    config['url'] = profile.get('url') or ''
     (root / 'brand.config.json').write_text(json.dumps(config, indent=2) + '\n')
     return config
 
@@ -69,7 +72,7 @@ def leftovers(root=ROOT):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('--name'); p.add_argument('--accent'); p.add_argument('--background', default='#111827'); p.add_argument('--foreground', default='#ffffff'); p.add_argument('--muted')
-    p.add_argument('--font', default='Inter'); p.add_argument('--cta', default=''); p.add_argument('--logo'); p.add_argument('--from', dest='source')
+    p.add_argument('--font', default='Inter'); p.add_argument('--cta', default=''); p.add_argument('--logo', help='Path under public/, such as brand/acme.webp'); p.add_argument('--url', default=''); p.add_argument('--from', dest='source')
     p.add_argument('--activate', action='store_true'); p.add_argument('--check', action='store_true')
     a = p.parse_args(argv)
     if a.check:
@@ -81,12 +84,12 @@ def main(argv=None):
         if a.source:
             profile = json.loads(Path(a.source).read_text())
             profile = {**build(profile['name'], profile['colors']['accent'], profile['colors']['background'], profile['colors']['foreground'], profile['colors'].get('muted'),
-                               profile.get('fonts', {}).get('heading', 'Inter'), profile.get('fonts', {}).get('mono', 'JetBrains Mono'), profile.get('cta', ''), profile.get('logo')), 'id': profile.get('id') or None}
+                               profile.get('fonts', {}).get('heading', 'Inter'), profile.get('fonts', {}).get('mono', 'JetBrains Mono'), profile.get('cta', ''), profile.get('logo'), profile.get('url', '')), 'id': profile.get('id') or None}
             profile['id'] = profile['id'] or re.sub(r'[^a-z0-9]+', '-', profile['name'].lower()).strip('-')
         else:
             if not a.name or not a.accent:
                 p.error('--name and --accent are required (or use --from)')
-            profile = build(a.name, a.accent, a.background, a.foreground, a.muted, a.font, cta=a.cta, logo=a.logo)
+            profile = build(a.name, a.accent, a.background, a.foreground, a.muted, a.font, cta=a.cta, logo=a.logo, url=a.url)
             dest = ROOT / 'profiles' / f'{profile["id"]}.json'
             if dest.exists():
                 raise SystemExit(f'{dest} exists; edit it or use --from')

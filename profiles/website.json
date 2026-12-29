@@ -14,7 +14,7 @@
     "heading": "Bricolage Grotesque",
     "body": "Inter"
   },
-  "logo": null,
+  "logo": "brand/logo.webp",
   "notes": "Website-derived dark theme. Supply your local TLV PNG using --mark. The FFmpeg caption renderer uses DejaVu Sans Bold.",
   "source": "https://theleadventure.com/"
 }

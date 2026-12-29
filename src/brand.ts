@@ -11,6 +11,8 @@ export type Brand = {
   panel: string;
   font: string;
   mono: string;
+  /** Path under public/, or empty. */
+  logo: string;
 };
 export type BrandInput = Partial<Brand> | undefined;
 
@@ -50,12 +52,15 @@ export const brand: Brand = {
   panel: mix(c.background, c.foreground, 0.09),
   font: stack(config.fonts.heading, 'Inter, Arial, sans-serif'),
   mono: stack(config.fonts.mono, 'monospace'),
+  logo: (config as {logo?: string | null}).logo ?? '',
 };
 
 /** Merge a partial brand from composition props over the configured brand. */
 export const resolveBrand = (b?: BrandInput): Brand => {
   const out: Brand = {...brand};
   if (b) for (const k of Object.keys(b) as (keyof Brand)[]) if (typeof b[k] === 'string' && b[k]) out[k] = b[k] as string;
+  // Never put the configured logo on somebody else's brand.
+  if (b?.name && b.name !== brand.name && !b.logo) out.logo = '';
   if (b && (b.background || b.foreground) && !b.panel) out.panel = mix(out.background, out.foreground, 0.09);
   return out;
 };

@@ -52,6 +52,7 @@ class WhiteLabel(unittest.TestCase):
             config = white_label.activate(profile, Path(d))
             saved = json.loads((Path(d) / 'brand.config.json').read_text())
             self.assertEqual((saved['name'], saved['colors']['accent'], saved['fonts']['mono']), ('Acme Roofing', '#e11d48', 'JetBrains Mono'))
+            self.assertEqual((saved['logo'], saved['url']), ('', ''))
             self.assertEqual(set(config), set(json.loads((ROOT / 'brand.config.json').read_text())))
 
     def test_unreadable_or_invalid_colors_are_refused(self):
