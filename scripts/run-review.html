@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Review: RUN_NAME</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#1a1d27;color:#fff;font:16px/1.5 system-ui,sans-serif}
+main{width:min(94%,1080px);margin:0 auto;padding:28px 0 120px}
+h1{font-size:30px;margin:0 0 6px}h2{font-size:20px;margin:0}
+p{color:#c3cad8;margin:6px 0}
+.note{background:#3b2a0d;border-left:5px solid #f97316;padding:12px 16px;border-radius:8px;margin:10px 0;color:#fff}
+article{display:grid;grid-template-columns:300px 1fr;gap:24px;border-top:1px solid #3a4051;padding:26px 0}
+article.off{opacity:.45}
+video,.strip img{width:100%;border-radius:12px;background:#000;display:block}
+.strip{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory}
+.strip img{flex:0 0 100%;scroll-snap-align:start}
+label{display:block;font-weight:600;margin:14px 0 6px}
+textarea,input[type=datetime-local]{width:100%;font:inherit;font-size:16px;color:#fff;background:#13151d;border:1px solid #3a4051;border-radius:10px;padding:12px}
+textarea{min-height:150px;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #3a4051;background:#13151d;color:#fff;cursor:pointer}
+button[aria-pressed=true]{background:#f97316;border-color:#f97316;color:#13151d;font-weight:700}
+:focus-visible{outline:3px solid #f97316;outline-offset:2px}
+footer{position:fixed;left:0;right:0;bottom:0;background:#13151d;border-top:1px solid #3a4051;padding:12px}
+footer div{width:min(94%,1080px);margin:auto;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+#approve{background:#f97316;border-color:#f97316;color:#13151d;font-weight:700}
+small{color:#c3cad8}
+@media(max-width:720px){article{grid-template-columns:1fr}}
+</style>
+<main>
+<h1>Review before anything goes out</h1>
+<p>Watch each video with sound. Fix the words and dates here. Nothing has been posted.</p>
+<div id="notes"></div>
+<div id="posts"></div>
+</main>
+<footer><div><small id="count"></small><span class="row"><button id="draft">Save without approving</button><button id="approve">Approve and save schedule.json</button></span></div></footer>
+<script>
+const data=RUN_DATA, s=data.schedule, $=q=>document.querySelector(q)
+const el=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n}
+for(const n of data.report.notes||[])$('#notes').append(el('div',{className:'note',textContent:n}))
+for(const n of data.report.learned||[])$('#notes').append(el('div',{className:'note',textContent:'From your results: '+n}))
+const cuts=data.report.cuts||[]
+if(cuts.length)$('#notes').append(el('div',{className:'note',textContent:'Words removed automatically: '+cuts.map(c=>'"'+c.text+'"').join(', ')+'. Listen for these in the videos.'}))
+const ALL=['instagram','facebook','tiktok','youtube','linkedin','google']
+s.posts.forEach((p,i)=>{
+  const media=p.media[0].endsWith('.mp4')?el('video',{src:p.media[0],controls:true,playsInline:true,preload:'metadata'}):el('div',{className:'strip'},...p.media.map(m=>el('img',{src:m,alt:p.kind+' image',loading:'lazy'})))
+  const text=el('textarea',{value:p.text,id:'t'+i});text.oninput=()=>{p.text=text.value}
+  const when=el('input',{type:'datetime-local',value:p.when,id:'w'+i});when.oninput=()=>{p.when=when.value}
+  const chips=el('div',{className:'row'},...ALL.filter(x=>p.platforms.includes(x)||(!p.media[0].endsWith('.mp4')?!['tiktok','youtube'].includes(x):x!=='google')).map(x=>{
+    const b=el('button',{textContent:x});b.setAttribute('aria-pressed',p.platforms.includes(x))
+    b.onclick=()=>{p.platforms=p.platforms.includes(x)?p.platforms.filter(y=>y!==x):[...p.platforms,x];b.setAttribute('aria-pressed',p.platforms.includes(x))};return b}))
+  const use=el('button',{textContent:'Include this post'});use.setAttribute('aria-pressed',p.include!==false)
+  const card=el('article',{},el('div',{},media,p.media.length>1?el('small',{textContent:p.media.length+' images. Swipe to see them all.'}):''),
+    el('div',{},el('h2',{textContent:p.id}),el('label',{htmlFor:'t'+i,textContent:'Post text'}),text,el('label',{htmlFor:'w'+i,textContent:'Date and time ('+s.timezone+')'}),when,el('label',{textContent:'Post to'}),chips,el('p',{},use)))
+  use.onclick=()=>{p.include=p.include===false;use.setAttribute('aria-pressed',p.include!==false);card.classList.toggle('off',p.include===false);count()}
+  $('#posts').append(card)
+})
+const count=()=>{$('#count').textContent=s.posts.filter(p=>p.include!==false).length+' of '+s.posts.length+' posts included'}
+count()
+const save=ok=>{const a=el('a',{href:URL.createObjectURL(new Blob([JSON.stringify({...s,approved:ok},null,2)],{type:'application/json'})),download:'schedule.json'});a.click()}
+$('#draft').onclick=()=>save(false)
+$('#approve').onclick=()=>{if(confirm('Approve these posts? After this, the send command can schedule them to publish.'))save(true)}
+</script>

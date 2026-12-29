@@ -27,12 +27,19 @@
 - [x] Three framing styles, letter decks and the Editorial short style
 - [x] Content type detection and platform exports
 - [x] HighLevel drafts. One text-only draft was saved to a real Social Planner through the HighLevel connector, with the same fields social_drafts.py sends. The script's own token login and image upload have only been tested against a stand-in server.
-- [x] HyperFrames adapter (pinned) and 40 distinct animations
+- [x] HyperFrames adapter (pinned) and 53 distinct animations, including 11 overlays that float over the speaker
 - [x] Sound library (eight generated effects) and template importer
 - [x] Content multiplier structured exports with transcript checks
 - [x] Full integration test, renders and README previews on synthetic footage
 - [x] White label setup script
-- [ ] Separate public edition for affiliates (the owner is creating the repository)
+- [x] One command from raw footage to shorts, full video, cards, captions and a schedule (run.py), run on the real 3:55 talk
+- [x] Seven carousel and quote card looks: bold, notes, tweet, photo, clean, frame and poster, all on the brand guide colors
+- [x] Flattering photo picker: frames from pauses, eyes open, mouth closed, no hand over the face
+- [x] Asset library (scripts/assets.py): folders, links and live page screenshots into one searchable, rights-tracked folder
+- [x] Learning from results (scripts/learn.py): records posts, reads export files, changes defaults only with enough data, retention drop-offs mapped to words
+- [ ] Learning tried on real results (needs posts that have been live for a while)
+- [x] Send an approved schedule to HighLevel as drafts or scheduled posts. Tested against a stand-in server only: sending pictures and video needs the owner's private token.
+- [x] Clean copy for a public affiliate edition (affiliate_edition.py). The owner creates and publishes that repository.
 - [x] Real footage, vertical short. One real phone recording (2:30, one speaker) went from transcript to finished vertical short in December 2026. It used transcribe, bad_takes, level_speech, apply_cuts, track_speaker, prepare_short, the Short composition, export_platforms and qc. The cut list and graphics were edited by an AI agent.
 - [x] Volume repair for recordings whose level drops partway (level_speech.py)
 - [x] Real footage, long video. A 3:55 widescreen talk went through retakes.py, the review page in a browser, cleanup.py, prepare_long.py and LongHD. The recording had no mistakes, so only caption corrections and end trims were exercised, not word cuts.

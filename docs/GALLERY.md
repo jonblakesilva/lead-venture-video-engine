@@ -1,9 +1,12 @@
 # Scene gallery
 
-40 scenes, each with its own animation. Preview one in Studio as `Scene-<id>`. Fields are described in src/scenes/types.ts and sample data is in src/catalog.json.
+53 scenes, each with its own animation. Preview one in Studio as `Scene-<id>`. Fields are described in src/scenes/types.ts and sample data is in src/catalog.json.
+
+Overlay scenes have no background. In a short, add them to `visuals` with `"mode": "float"` and they sit over the speaker. In a long video, add them to `overlays` with `"full": true`. Set `position` to top, bottom, left, right or center.
 
 ![Scenes 1 to 20](previews/scenes-1.jpg)
 ![Scenes 21 to 40](previews/scenes-2.jpg)
+![Scenes 41 to 53](previews/scenes-3.jpg)
 
 ## Sales
 
@@ -43,6 +46,7 @@
 | Whiteboard | `whiteboard` | Sketch an idea with marker strokes on a light board. |
 | Quote | `quote` | Set an exact, approved quote large. |
 | Checklist | `checklist` | Tick items off against a progress bar. |
+| Chapter card | `chapter-card` | A big chapter number, a wipe and the title. |
 
 ## Speaker
 
@@ -69,3 +73,20 @@
 | Affiliate offer | `affiliate-offer` | Product, discount code and a visible disclosure. |
 | QR reveal | `qr-reveal` | Assemble a scannable QR code for a link. |
 | Branded outro | `branded-outro` | End card with brand name, call to action and link. |
+| Logo sting | `logo-sting` | Opening sting: a ring opens, the logo lands and the name wipes in. |
+
+## Overlay
+
+| Scene | id | Use |
+| --- | --- | --- |
+| Stat pop | `stat-pop` | A number counts up on a glass card over the speaker. |
+| Keyword pill | `keyword-pill` | One or two words slam in on an accent block. |
+| Callout arrow | `callout-arrow` | A handwritten note with an arrow that draws toward the speaker. |
+| Text bubbles | `text-bubble` | Text messages arrive one at a time with typing dots. |
+| Review stars | `review-stars` | Five stars land and a review count climbs. |
+| Progress steps | `progress-steps` | Steps on a line. The active one moves forward. |
+| Price slash | `price-slash` | The old price is crossed out and the new one lands. |
+| Calendar fill | `calendar-fill` | A month fills up with booked days. |
+| Toast stack | `toast-stack` | Phone alerts drop in from the top and stack. |
+| Timeline bar | `timeline-bar` | A line draws left to right with a marker for each milestone. |
+| Spotlight | `spotlight` | Dims the picture except one box. For pointing at a screen recording. |

@@ -2,7 +2,7 @@ import React from 'react';
 
 /**
  * Data accepted by every scene. Each scene reads the fields it needs and ignores the rest, so an
- * agent can write one plan format for all 40 scenes. Numbers must come from approved sources.
+ * agent can write one plan format for every scene. Numbers must come from approved sources.
  */
 export type SceneData = {
   /** Scene id from the catalog, for example "revenue-counter". */
@@ -27,6 +27,8 @@ export type SceneData = {
   /** Footage path relative to public/, used by speaker effects. */
   video?: string;
   focusX?: number;
+  /** Where an overlay sits: top, bottom, left, right or center. Default: top on vertical video, right on widescreen. */
+  position?: 'top' | 'bottom' | 'left' | 'right' | 'center';
   /** Deprecated: use the brand prop on the composition. */
   accent?: string;
 };
@@ -34,7 +36,7 @@ export type SceneComponent = React.FC<SceneData>;
 export type SceneEntry = {
   id: string;
   name: string;
-  category: 'Sales' | 'Software' | 'Education' | 'Speaker' | 'Conversion';
+  category: 'Sales' | 'Software' | 'Education' | 'Speaker' | 'Conversion' | 'Overlay';
   purpose: string;
   component: SceneComponent;
   sample: SceneData;

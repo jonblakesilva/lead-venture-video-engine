@@ -6,6 +6,7 @@ import * as software from './software';
 import * as education from './education';
 import * as speaker from './speaker';
 import * as conversion from './conversion';
+import * as overlays from './overlays';
 import {SceneComponent, SceneData, SceneEntry} from './types';
 
 export type {SceneData} from './types';
@@ -22,10 +23,13 @@ const components: Record<string, SceneComponent> = {
   'split-screen': speaker.SplitScreen, 'push-in': speaker.PushIn, 'kinetic-captions': speaker.KineticCaptions, 'background-blur': speaker.BackgroundBlur,
   'floating-graphics': speaker.FloatingGraphics, 'full-screen': speaker.FullScreen, 'lower-third': speaker.LowerThird, 'picture-in-picture': speaker.PictureInPicture,
   'comment-keyword': conversion.CommentKeyword, 'follow-prompt': conversion.FollowPrompt, 'resource-reveal': conversion.ResourceReveal, 'book-showcase': conversion.BookShowcase,
+  'stat-pop': overlays.StatPop, 'keyword-pill': overlays.KeywordPill, 'callout-arrow': overlays.CalloutArrow, 'text-bubble': overlays.TextBubble, 'review-stars': overlays.ReviewStars,
+  'progress-steps': overlays.ProgressSteps, 'price-slash': overlays.PriceSlash, 'calendar-fill': overlays.CalendarFill, 'toast-stack': overlays.ToastStack, 'timeline-bar': overlays.TimelineBar,
+  spotlight: overlays.Spotlight, 'chapter-card': overlays.ChapterCard, 'logo-sting': overlays.LogoSting,
   countdown: conversion.Countdown, 'affiliate-offer': conversion.AffiliateOffer, 'qr-reveal': conversion.QrReveal, 'branded-outro': conversion.BrandedOutro,
 };
 
-/** All 40 scenes with sample data. Metadata lives in src/catalog.json so scripts can read it too. */
+/** Every scene with sample data. Metadata lives in src/catalog.json so scripts can read it too. */
 export const catalog: SceneEntry[] = (data as Omit<SceneEntry, 'component'>[]).map((d) => {
   const component = components[d.id];
   if (!component) throw new Error('Catalog entry without a component: ' + d.id);

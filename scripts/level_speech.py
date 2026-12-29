@@ -38,6 +38,19 @@ def step(levels):
     return best
 
 
+def drop(video, words):
+    """Largest lasting change in speech level across a recording, in dB. Near zero is normal."""
+    import numpy as np
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(video), '-map', '0:a:0', '-ac', '1', '-ar', '8000', '-f', 'f32le', '-'], capture_output=True, check=True).stdout
+    x = np.frombuffer(raw, dtype=np.float32)
+    levels = []
+    for s, e in phrases(words):
+        part = x[int(s * 8000):int(e * 8000)]
+        rms = float(np.sqrt(np.mean(part ** 2))) if len(part) else 0
+        levels.append(20 * np.log10(rms) if rms > 1e-4 else None)
+    return step(levels) if len(levels) >= 6 else 0.0
+
+
 def main(argv=None):
     import numpy as np
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])

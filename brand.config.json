@@ -4,8 +4,13 @@
   "colors": {
     "background": "#1A1D27",
     "foreground": "#ffffff",
-    "accent": "#F59E0B",
-    "muted": "#9aa7bd"
+    "accent": "#F97316",
+    "muted": "#9aa7bd",
+    "accentSoft": "#FB923C",
+    "accentInk": "#C2410C",
+    "paper": "#F8F9FA",
+    "ink": "#0F1E4A",
+    "deep": "#13151D"
   },
   "fonts": {
     "heading": "Inter",
@@ -14,5 +19,12 @@
   },
   "cta": "Tell a better story.",
   "logo": "brand/logo.webp",
-  "url": "theleadventure.com"
+  "url": "theleadventure.com",
+  "handle": "@theleadventures",
+  "cta_slide": "Want more like this? Follow along.",
+  "vocabulary": {
+    "Corey Ridge": "Quarry Ridge",
+    "Quarry Ridge Golf Centre": "Quarry Ridge Golf Center",
+    "5,201,000": "50, 200, 1,000"
+  }
 }

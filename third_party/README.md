@@ -7,6 +7,8 @@
 | src/ducking.ts | cutroom (ducking.ts) by Harsh Shah | MIT | Works in seconds from word timestamps, adds a fade out |
 | scripts/content_type.py, scripts/export_platforms.py, docs/CLIP_SCORING.md | claude-shorts by Daniel Agrici | MIT | Rules rewritten for our face detector, two-pass loudness, shorter rubric |
 
+Ideas only, no code copied: the slide order for carousels (hook, setup, one point per page, call to action) follows the design notes in open-carrusel by Enrique Rocha (MIT). The overlay scenes were planned from the public feature list of Tella (callouts, title cards, data callouts, text threads). Their code and assets were not used.
+
 ## vibe-editing license
 
 MIT License

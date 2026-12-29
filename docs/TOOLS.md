@@ -45,9 +45,13 @@ Two people built parts of this, so a few jobs have two tools. Start with the fir
 | Hook ideas | `python scripts/hooks.py formulas` |
 | Check clip endings on export | `python scripts/export_clips.py ... --transcript transcript.json` |
 | Fix a recording whose volume drops partway | `python scripts/level_speech.py clip.mp4 transcript.json leveled.mp4` (run it before cutting) |
+| Everything from one recording | `python scripts/run.py footage.mp4 --speaker "Your name"`, then open `out/runs/<name>/index.html` |
+| Send an approved schedule to HighLevel | `python scripts/social_drafts.py plan out/runs/<name>/schedule.json --send` (add `--schedule` to schedule instead of saving drafts) |
 | Quote cards and a carousel from one recording | `python scripts/content_pack.py public/edited.mp4 transcript.json out/pack --speaker "Your name"`, edit `out/pack/plan.json`, then run it again with `--check` |
 | Copies for each platform | `python scripts/export_platforms.py out/short.mp4 out/upload` |
 | Save posts as HighLevel drafts | `python scripts/social_drafts.py draft out/content/content.json --account linkedin=ID` (add `--send`) |
+| Build the reusable asset library | `python scripts/assets.py sync library.sources.json`, then `sheet`, `find WORDS`, `approve GROUP`, `export -o assets.json` |
+| Learn from results | `python scripts/learn.py import export.csv --platform youtube`, then `report`. `retention retention.csv edited.json` shows the words where viewers left |
 | Match B-roll or cards to speech | see [SUPPORT.md](SUPPORT.md) |
 | Letter deck and film | `python scripts/deck.py examples/estimate.json out/deck --font FONT.ttf --render` |
 

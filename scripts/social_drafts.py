@@ -9,16 +9,25 @@ Do not put them in a file in this repository.
 
 A post may carry "media_url" (public https link) or "media" (local file, up to 25 MB).
 
+A schedule.json from run.py goes through `plan`. Drafts are the default. With --schedule each post
+is scheduled for its date instead, and HighLevel publishes it at that time, so the schedule must be
+approved first. Choose your accounts once with `accounts --save`.
+
 Usage:
   python scripts/social_drafts.py accounts
+  python scripts/social_drafts.py accounts --save instagram="yourhandle" facebook="Your Page"
   python scripts/social_drafts.py draft out/content/content.json --account linkedin=ACCOUNT_ID [--send]
+  python scripts/social_drafts.py plan out/runs/NAME/schedule.json [--send] [--schedule]
 """
-import argparse, hashlib, json, mimetypes, os, urllib.error, urllib.request, uuid
+import argparse, datetime, hashlib, json, mimetypes, os, urllib.error, urllib.request, uuid
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 BASE = 'https://services.leadconnectorhq.com'
 VERSION = '2021-07-28'
-MAX_UPLOAD = 25 * 1024 * 1024
+MAX_UPLOAD = 500 * 1024 * 1024
+ACCOUNTS = Path(__file__).resolve().parents[1] / 'social.accounts.json'
+NEEDS_VIDEO = {'tiktok', 'youtube'}
 VIDEO_ONLY_REEL = {'tiktok', 'youtube'}
 
 
@@ -46,7 +55,7 @@ def upload(path, base=BASE):
     if not path.is_file():
         raise SystemExit(f'Media file not found: {path}')
     if path.stat().st_size > MAX_UPLOAD:
-        raise SystemExit(f'{path.name} is over the 25 MB upload limit. Host it and use media_url, or attach it in the planner.')
+        raise SystemExit(f'{path.name} is over the 500 MB upload limit. Host it and use media_url, or attach it in the planner.')
     mark = uuid.uuid4().hex
     kind = mimetypes.guess_type(path.name)[0] or 'application/octet-stream'
     name = path.name.replace('"', '')
@@ -100,16 +109,133 @@ def send(items, location, ledger, base=BASE):
     return saved
 
 
+def utc(when, timezone):
+    """A local date and time as the UTC stamp HighLevel expects."""
+    local = datetime.datetime.fromisoformat(when).replace(tzinfo=ZoneInfo(timezone))
+    return local.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+
+
+def post_payload(post, platform, account, user, media, when=None):
+    """One HighLevel post for one platform. media is a list of {url, type}. Returns None when the platform cannot take it."""
+    video = bool(media) and media[0]['type'].startswith('video/')
+    if (platform == 'instagram' and not media) or (platform in NEEDS_VIDEO and not video):
+        return None
+    short = video and post.get('video') != 'long'
+    body = {'accountIds': [account], 'summary': post['text'], 'status': 'scheduled' if when else 'draft', 'userId': user, 'type': 'reel' if short else 'post', 'media': media[:1] if video or platform == 'google' else media}
+    if when:
+        body['scheduleDate'] = when
+    if platform in ('instagram', 'facebook'):
+        body[platform + 'PostDetails'] = {'type': body['type']}
+    elif platform == 'youtube':
+        body['youtubePostDetails'] = {'type': 'short' if short else 'video', 'title': (post.get('title') or post['text'])[:100], 'privacyLevel': 'public'}
+    elif platform == 'tiktok':
+        body['tiktokPostDetails'] = {'privacyLevel': 'PUBLIC_TO_EVERYONE', 'enableComment': True, 'enableDuet': True, 'enableStitch': True, 'videoDisclosure': False}
+    elif platform == 'google':
+        body['gmbPostDetails'] = {'gmbEventType': 'STANDARD'}
+    return body
+
+
+def plan_items(schedule, accounts, user, folder, scheduled=False, now=None):
+    """Every (post, platform) to send, with local media paths still to upload. Returns (items, skipped)."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    items, skipped = [], []
+    for post in schedule.get('posts', []):
+        if post.get('include') is False or not str(post.get('text', '')).strip():
+            continue
+        files = [Path(folder) / m for m in post.get('media', [])]
+        for f in files:
+            if not f.is_file():
+                raise SystemExit(f'{post["id"]}: media file is missing: {f}')
+        when = utc(post['when'], schedule.get('timezone', 'UTC')) if scheduled else None
+        if when and datetime.datetime.fromisoformat(when.replace('Z', '+00:00')) < now + datetime.timedelta(minutes=5):
+            raise SystemExit(f'{post["id"]} is dated {post["when"]}, which has passed. Change the date, then try again. Nothing was sent.')
+        for platform in post.get('platforms', []):
+            if platform not in accounts:
+                skipped.append(f'{post["id"]}: no account chosen for {platform}')
+                continue
+            types = [{'url': str(f), 'type': mimetypes.guess_type(f.name)[0] or ''} for f in files]
+            body = post_payload(post, platform, accounts[platform], user, types, when)
+            if body is None:
+                skipped.append(f'{post["id"]}: {platform} cannot take this kind of post')
+                continue
+            key = hashlib.sha256(json.dumps([post['id'], platform, body['summary'], body['status'], when, [f.name for f in files]], sort_keys=True).encode()).hexdigest()[:16]
+            items.append({'post': post['id'], 'platform': platform, 'payload': body, 'when': post.get('when'), 'key': key})
+    return items, skipped
+
+
+def send_plan(items, location, ledger, base=BASE):
+    ledger = Path(ledger)
+    done = json.loads(ledger.read_text()) if ledger.exists() else {}
+    uploads, saved = done.setdefault('uploads', {}), 0
+    for it in items:
+        if it['key'] in done:
+            print(f'{it["post"]} ({it["platform"]}): already sent, skipped')
+            continue
+        body = json.loads(json.dumps(it['payload']))
+        for m in body['media']:
+            f = Path(m['url'])
+            mark = f'{f}:{f.stat().st_size}:{int(f.stat().st_mtime)}'
+            if mark not in uploads:
+                uploads[mark] = upload(f, base)
+                ledger.write_text(json.dumps(done, indent=2))
+            m['url'] = uploads[mark]
+        r = call('POST', f'/social-media-posting/{location}/posts', json.dumps(body).encode(), base=base)
+        post = (r.get('results') or {}).get('post') or r.get('post') or {}
+        done[it['key']] = {'post': it['post'], 'platform': it['platform'], 'status': body['status'], 'id': post.get('_id') or post.get('id')}
+        ledger.write_text(json.dumps(done, indent=2))  # after every post, so a crash never causes a duplicate
+        saved += 1
+        print(f'{it["post"]} ({it["platform"]}): {"scheduled for " + it["when"] if body["status"] == "scheduled" else "draft saved"}')
+    return saved
+
+
+def chosen_accounts(pairs, file=ACCOUNTS):
+    if any('=' not in x for x in pairs):
+        raise SystemExit('Accounts look like linkedin=ACCOUNT_ID')
+    saved = json.loads(Path(file).read_text()) if Path(file).exists() else {}
+    return {**saved, **{k.lower(): v for k, v in (x.split('=', 1) for x in pairs)}}
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     sub = p.add_subparsers(dest='cmd', required=True)
-    sub.add_parser('accounts')
+    acc = sub.add_parser('accounts'); acc.add_argument('--save', nargs='+', metavar='PLATFORM=NAME', help='Remember which account to use for each platform, by its name')
+    pl = sub.add_parser('plan'); pl.add_argument('schedule'); pl.add_argument('--account', action='append', default=[], metavar='PLATFORM=ID'); pl.add_argument('--send', action='store_true'); pl.add_argument('--schedule', dest='scheduled', action='store_true', help='Schedule each post for its date instead of saving drafts')
     d = sub.add_parser('draft'); d.add_argument('content'); d.add_argument('--account', action='append', default=[], metavar='PLATFORM=ID'); d.add_argument('--send', action='store_true')
     a = p.parse_args(argv)
     if a.cmd == 'accounts':
         r = call('GET', f'/social-media-posting/{env("HIGHLEVEL_LOCATION_ID")}/accounts')
-        for x in (r.get('results') or r).get('accounts', []):
+        found = (r.get('results') or r).get('accounts', [])
+        for x in found:
             print(f'{x.get("platform")}\t{x.get("name")}\t{x.get("id")}')
+        if a.save:
+            picked = {}
+            for platform, name in (x.split('=', 1) for x in a.save):
+                match = [x for x in found if x.get('platform') == platform.lower() and str(x.get('name', '')).lower() == name.lower()]
+                if len(match) != 1:
+                    raise SystemExit(f'Expected one {platform} account named "{name}", found {len(match)}. Nothing was saved.')
+                picked[platform.lower()] = match[0]['id']
+            ACCOUNTS.write_text(json.dumps(picked, indent=2))
+            print(f'Saved {len(picked)} accounts to {ACCOUNTS.name}')
+        return
+    if a.cmd == 'plan':
+        schedule = json.loads(Path(a.schedule).read_text(encoding='utf-8'))
+        if a.send and schedule.get('approved') is not True:
+            raise SystemExit('The schedule is not approved. Review index.html, then set "approved": true.')
+        accounts = chosen_accounts(a.account)
+        items, skipped = plan_items(schedule, accounts, env('HIGHLEVEL_USER_ID') if a.send else 'preview', Path(a.schedule).parent, a.scheduled)
+        print('\n'.join(skipped))
+        if not a.send:
+            for it in items:
+                print(f'{it["when"] or ""}  {it["platform"]:<10} {it["post"]:<12} {len(it["payload"]["media"])} file(s)  {it["payload"]["summary"][:70]}')
+            print(f'{len(items)} post(s) ready as {"scheduled posts" if a.scheduled else "drafts"}. Nothing was sent. Add --send to save them.')
+            return
+        n = send_plan(items, env('HIGHLEVEL_LOCATION_ID'), Path(a.schedule).with_name('social-drafts.json'))
+        print(f'{n} post(s) {"scheduled" if a.scheduled else "saved as drafts"}. Check them in the Social Planner.')
+        try:  # remember what went out, so results can be matched to it later (learn.py)
+            import learn
+            learn.log(Path(a.schedule).parent)
+        except Exception as e:
+            print(f'Could not record the posts for learning: {e}')
         return
     if any('=' not in x for x in a.account):
         raise SystemExit('Accounts look like linkedin=ACCOUNT_ID')

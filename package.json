@@ -12,6 +12,8 @@
     "editorial": "remotion render src/editorial-entry.tsx Editorial out/editorial.mp4"
   },
   "dependencies": {
+    "@fontsource/bricolage-grotesque": "^6.0.2",
+    "@fontsource/caveat": "^6.0.1",
     "@fontsource/inter": "5.1.1",
     "@fontsource/jetbrains-mono": "5.1.2",
     "@remotion/bundler": "4.0.552",
@@ -27,8 +29,8 @@
     "@types/react": "^18.3.0",
     "@types/react-dom": "18.3.1",
     "gsap": "3.13.0",
-    "typescript": "^5.7.0",
-    "hyperframes": "0.10.80"
+    "hyperframes": "0.10.80",
+    "typescript": "^5.7.0"
   },
   "engines": {
     "node": ">=22"

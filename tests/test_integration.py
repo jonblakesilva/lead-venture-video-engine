@@ -15,6 +15,9 @@ PUB, OUT = ROOT / 'public' / '_e2e', ROOT / 'out' / 'e2e'
 SCRIPT = ('Speed to lead wins the job. So the first thing, the first thing you need is a fast reply. We answered forty calls in March. Reply in five minutes. '
           'Most owners wait a day and lose the work to someone faster. Stop guessing. Track every lead and ask every customer for a review.')
 BRAND = 'profiles/lead-venture.example.json'
+# Long enough for one short (run.py wants 18 to 55 seconds). Each line is spoken on its own with a pause after it, so the transcript gets its full stops.
+TALK = ['Most owners lose the job before they ever pick up the phone.', 'Speed to lead wins the work.', 'We answered forty calls in March.', 'Every one of them got a reply in five minutes.',
+        'That is the whole trick.', 'Stop guessing where your leads come from.', 'Track every call and every text.', 'Then ask every happy customer for a review.', 'Do that for ninety days and your phone will not stop ringing.']
 FONT = os.environ.get('TEST_FONT', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf')
 
 
@@ -205,6 +208,64 @@ class EndToEnd(unittest.TestCase):
         run('scripts/support.py', 'render', review / 'short.mp4', review / 'approved.json', review / 'final.mp4')
         run('scripts/deck.py', 'examples/estimate.json', OUT / 'deck', '--font', FONT, '--render', '--brand', 'profiles/website.json')
         run('scripts/check_deck.py', OUT / 'deck')
+
+    def test_6_one_command(self):
+        import shutil as sh, tempfile
+        from unittest import mock
+        # run.py reads learn/ for its defaults. Point it at an empty folder so real results never steer the test, and nothing is written there.
+        keep = tempfile.TemporaryDirectory()
+        self.addCleanup(keep.cleanup)
+        patch = mock.patch.dict(os.environ, {'LEARN_HOME': keep.name})
+        patch.start(); self.addCleanup(patch.stop)
+        for d in (ROOT / 'out' / 'runs' / 'e2e-run', ROOT / 'public' / 'runs' / 'e2e-run', ROOT / 'public' / 'pack' / 'e2e-run-cards'):
+            sh.rmtree(d, ignore_errors=True)
+        # talk.mp4 is 16 seconds, shorter than the shortest short run.py will cut (18s), so on it this test
+        # made no posts at all and passed anyway. Use a longer talk with a clear stop after each sentence.
+        parts = []
+        for i, line in enumerate(TALK):
+            (PUB / f'line-{i}.txt').write_text(line)
+            ff('-f', 'lavfi', '-i', f'flite=textfile={PUB / f"line-{i}.txt"}:voice=slt', '-af', 'apad=pad_dur=0.55', '-ar', '44100', PUB / f'line-{i}.wav')
+            parts.append(f"file 'line-{i}.wav'")
+        (PUB / 'lines.txt').write_text('\n'.join(parts))
+        ff('-f', 'concat', '-safe', '0', '-i', PUB / 'lines.txt', PUB / 'long.wav')
+        d = float(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(PUB / 'long.wav')], text=True))
+        import skimage.data
+        ff('-f', 'lavfi', '-i', f'color=c=0x1b2a41:s=1280x720:r=30:d={d}', '-loop', '1', '-i', Path(skimage.data.__file__).parent / 'astronaut.png', '-i', PUB / 'long.wav',
+           '-filter_complex', f"[1:v]scale=-2:720[p];[0:v][p]overlay=x='60+440*t/{d}':y=0[v]", '-map', '[v]', '-map', '2:a', '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-t', d, PUB / 'talk-long.mp4')
+        once = ('scripts/run.py', PUB / 'talk-long.mp4', '--name', 'e2e-run', '--speaker', 'Test Speaker', '--shorts', '1', '--skip', 'long', '--model', 'tiny.en', '--start', '2030-01-07')
+        r = run(*once)
+        folder = ROOT / 'out' / 'runs' / 'e2e-run'
+        schedule = load(folder / 'schedule.json')
+        self.assertFalse(schedule['approved'])
+        self.assertEqual(schedule['made_with'], {'template': 'bold', 'style': 'overlay'})
+        self.assertEqual(load(folder / 'work' / 'choices.json')['times'], ['12:15'])
+        self.assertTrue((folder / 'index.html').is_file())
+        self.assertIn('Nothing has been posted', r.stdout)
+        self.assertEqual(load(folder / 'work' / 'report.json')['notes'], [], 'a short and the cards were all made')
+        kinds = [p['kind'] for p in schedule['posts']]
+        self.assertEqual(kinds[:2], ['short', 'carousel'], 'video and picture posts take turns')
+        self.assertIn('quote', kinds)
+        for post in schedule['posts']:
+            self.assertTrue(all((folder / m).is_file() and (folder / m).stat().st_size > 5000 for m in post['media']), post['id'])
+            self.assertTrue(post['when'].startswith('2030-01-'))
+        short = schedule['posts'][0]
+        self.assertTrue(18 <= short['seconds'] <= 55, short['seconds'])
+        for platform in ('instagram', 'tiktok', 'youtube'):
+            info = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-show_streams', '-of', 'json', str(folder / 'shorts' / f'short-01-{platform}.mp4')], text=True))['streams']
+            video = next(x for x in info if x['codec_type'] == 'video')
+            self.assertEqual((video['width'], video['height']), (1080, 1920), platform)
+            self.assertTrue(any(x['codec_type'] == 'audio' for x in info), platform)
+            self.assertAlmostEqual(float(video['duration']), short['seconds'], delta=1.5)
+        # A second run finds everything in place and renders nothing again.
+        again = run(*once)
+        self.assertNotIn('Transcribing', again.stdout)
+        self.assertNotIn('Short 1 of', again.stdout)
+        self.assertNotIn('Quote cards', again.stdout)
+        self.assertEqual(load(folder / 'schedule.json'), schedule)
+        # Dry run of the sender: nothing leaves the machine.
+        dry = run('scripts/social_drafts.py', 'plan', folder / 'schedule.json', '--account', 'instagram=TEST')
+        self.assertIn('Nothing was sent', dry.stdout)
+        self.assertEqual(os.listdir(keep.name), [], 'a run and a dry run record nothing for learning')
 
 
 if __name__ == '__main__':

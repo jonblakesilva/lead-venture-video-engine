@@ -166,7 +166,7 @@ export const Short: React.FC<ShortProps> = (props) => {
           </div>
         )}
         {visuals.filter((v) => mode(v) === 'float').map((v, i) => (
-          <Sequence key={'float' + i} from={sec(v.start)} durationInFrames={span(v)} layout="none"><Chips items={v.scene.items ?? []} /></Sequence>
+          <Sequence key={'float' + i} from={sec(v.start)} durationInFrames={span(v)} layout="none">{v.scene.id ? <Scene {...v.scene} /> : <Chips items={v.scene.items ?? []} />}</Sequence>
         ))}
         {props.showBrand !== false && pipP < 0.5 && <div style={{position: 'absolute', top: h * (h > w ? 0.075 : 0.05), left: w * 0.06, fontSize: 30 * (Math.min(w, h) / 1080), fontWeight: 900, color: b.accent, letterSpacing: 1, textShadow: '0 2px 10px rgba(0,0,0,.6)', opacity: 1 - splitP}}>{b.logo ? <Logo height={76 * (Math.min(w, h) / 1080)} /> : b.name}</div>}
         {hook && hook.text && <Sequence durationInFrames={Math.max(1, sec(hook.end))} layout="none"><Hook text={hook.text} /></Sequence>}

@@ -32,42 +32,63 @@ npm run render      # render the demo, no footage needed
 npm run dashboard   # review and approve edits in the browser
 ```
 
-## From recording to shorts
-
-Put your footage in public/, then:
+## One command: footage in, posts out
 
 ```sh
-python scripts/transcribe.py public/input.mp4 transcript.json
-# Volume drops partway through? Run level_speech.py first (see the tool guide)
-python scripts/retakes.py transcript.json out/takes
-# Open out/takes/review.html, load the video, click words to cut, then save keep-plan.json
-python scripts/cleanup.py public/input.mp4 transcript.json keep-plan.json out/clean --brand profiles/website.json --prepare-only
-ffmpeg -i out/clean/edited.mkv -c:v libx264 -crf 16 -c:a aac public/edited.mp4
-cp out/clean/edited.json edited.json
-python scripts/clip_candidates.py edited.json clip-plan.json
-# Approve the clips you want
-python scripts/export_clips.py public/edited.mp4 clip-plan.json public/clips --transcript edited.json
-python scripts/transcribe.py public/clips/clip-001.mp4 clip.json
-python scripts/content_type.py public/clips/clip-001.mp4   # screen recording? skip face tracking
-python scripts/track_speaker.py public/clips/clip-001.mp4 focus.json
-python scripts/prepare_short.py public/clips/clip-001.mp4 clip.json profiles/lead-venture.example.json short-props.json --focus focus.json
-npx remotion render src/index.tsx Short out/short.mp4 --props=short-props.json
-python scripts/qc.py out/short.mp4 out/review --expect 1080x1920
-python scripts/export_platforms.py out/short.mp4 out/upload
+python scripts/run.py my-recording.mp4 --speaker "Your name"
 ```
 
-Turn the same recording into quote cards and a carousel:
+It removes clear mistakes and dead air, then makes:
+
+- **Shorts** with captions and your logo, in YouTube, TikTok and Instagram versions
+- **The full video** with graphics (widescreen footage)
+- **Quote cards and a carousel** in one of seven looks: `--template bold`, `notes`, `tweet`, `photo`, `clean`, `frame` or `poster`. Photos of you are taken from moments when you pause, with eyes open and no hand in front of your face
+- **A posting schedule** with a caption and a date for every post
+
+Open `out/runs/<name>/index.html` to watch, edit and approve. Nothing is posted until you approve and send:
 
 ```sh
-python scripts/content_pack.py public/edited.mp4 edited.json out/pack --speaker "Your name"
-# Edit out/pack/plan.json, then run the same command with --check
+python scripts/social_drafts.py accounts --save instagram="yourhandle" facebook="Your Page"
+python scripts/social_drafts.py plan out/runs/<name>/schedule.json --send              # drafts
+python scripts/social_drafts.py plan out/runs/<name>/schedule.json --send --schedule   # scheduled
 ```
 
-Face tracking and picking photos need `pip install -r requirements-media.txt`. Nothing is published automatically.
+Sending needs three values in your environment: `HIGHLEVEL_TOKEN`, `HIGHLEVEL_LOCATION_ID` and `HIGHLEVEL_USER_ID`. Never put them in a file in this repository.
+
+The automatic picks are a first pass. An AI agent or a person should check them: see [the workflow skill](.agents/skills/raw-to-posts/SKILL.md). Each step also runs on its own; the [tool guide](docs/TOOLS.md) lists them.
+
+Face tracking, photos on cards and cutouts need `pip install -r requirements-media.txt`.
+
+## It learns from your results
+
+Every post that is sent gets recorded with what kind of post it was: the look, the shorts style, the kind of opening line, the length and the hour. Add the numbers later and the next run uses what worked.
+
+```sh
+python scripts/learn.py import youtube-export.csv --platform youtube   # a platform's own export file
+python scripts/learn.py add --run my-recording --post short-01 --platform instagram --views 1800 --likes 60 --comments 4 --shares 9
+python scripts/learn.py report                                          # what is working, and why
+python scripts/learn.py retention retention.csv out/runs/my-recording/work/edited.json   # the words where people left
+```
+
+It is careful on purpose. A choice needs at least 5 posts with 200 views each, and a 15% lead over the next choice, before it becomes the default. Every fourth run tries the least-tested choice so the comparison stays fair. Anything you pass on the command line wins, and `--no-learn` turns it off. Numbers are never fetched or estimated: they come from your export files or from you. HighLevel reports totals per account, not per post, so post numbers come from each platform's export.
+
+## Asset library
+
+One folder of images and clips you use again and again: software screens, your offer and pricing, client websites, proof. It stays on your computer and is never committed.
+
+```sh
+python scripts/assets.py sync library.sources.json    # pull from folders, links and live pages
+python scripts/assets.py sheet                         # out/library.html, a searchable page of everything
+python scripts/assets.py find calendar booked          # search by word
+python scripts/assets.py approve client-websites       # clear a group after you have checked it
+python scripts/assets.py export -o assets.json         # cleared items, ready for support.py --assets
+```
+
+Start from [examples/library.sources.json](examples/library.sources.json). Each item records where it came from and whether it is cleared. Your own material can be cleared in the source file. Client work and unlabelled screenshots are held back until you approve them, and only cleared items reach the editing tools.
 
 ## Scene library
 
-40 scenes in five groups: sales, software, education, speaker and conversion. See the [gallery](docs/GALLERY.md).
+53 scenes in six groups: sales, software, education, speaker, conversion and overlays that float over the speaker. See the [gallery](docs/GALLERY.md).
 
 ![Scene gallery](docs/previews/scenes-1.jpg)
 
@@ -81,11 +102,11 @@ Face tracking and picking photos need `pip install -r requirements-media.txt`. N
 
 ## Brand and white label
 
-All scenes read brand.config.json. To rebrand, run `python scripts/white_label.py --name "Acme Roofing" --accent "#e11d48" --activate`. The included colors match The Lead Venture website.
+All scenes and cards read brand.config.json: colors, fonts, logo, website and handle. Cards follow the brand guide: the accent color is used for buttons and small highlights only, never as a full background. To rebrand, run `python scripts/white_label.py --name "Acme Roofing" --accent "#e11d48" --activate`. The included colors match The Lead Venture website.
 
 ## Status
 
-Beta. The workflow passes automated tests on synthetic footage. One real phone recording (2:30, one speaker) went from transcript to finished vertical short in December 2026. An AI agent planned the cuts and graphics, and a person should still watch every video with sound before posting. A real 3:55 widescreen talk also went through the review page and the long video composition. B-roll, motion cards and the letter deck were tried on a section of it. Multiple cameras were tested on a staged conversation cut from real recordings. One text-only HighLevel draft has been saved to a real account. See the [checklist](docs/IMPLEMENTATION_CHECKLIST.md) and [audit](docs/AUDIT.md) for known limits.
+Beta. The workflow passes automated tests on synthetic footage. One real phone recording (2:30, one speaker) went from transcript to finished vertical short in December 2026. An AI agent planned the cuts and graphics, and a person should still watch every video with sound before posting. A real 3:55 widescreen talk also went through the review page and the long video composition. B-roll, motion cards and the letter deck were tried on a section of it. Multiple cameras were tested on a staged conversation cut from real recordings. One text-only HighLevel draft has been saved to a real account. The learning step has been tested on sample numbers only: no real results have been fed in yet. See the [checklist](docs/IMPLEMENTATION_CHECKLIST.md) and [audit](docs/AUDIT.md) for known limits.
 
 ## Licensing
 

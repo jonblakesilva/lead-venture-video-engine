@@ -48,12 +48,17 @@ def build(name, accent, background='#111827', foreground='#ffffff', muted=None, 
 
 
 def activate(profile, root=ROOT):
-    config = {k: profile[k] for k in ('id', 'name', 'colors', 'fonts')}
+    config = {k: profile[k] for k in ('id', 'name', 'fonts')}
+    # Only the four base colors carry over. Tints are worked out from them, so no other brand's shades leak in.
+    config['colors'] = {k: profile['colors'][k] for k in ('background', 'foreground', 'accent', 'muted') if k in profile['colors']}
+    config['vocabulary'] = profile.get('vocabulary', {})  # names the transcriber gets wrong; never carried over from another brand
     config['fonts'].setdefault('mono', 'JetBrains Mono')
     config['cta'] = profile.get('cta', '')
     # Always written, so the previous brand's logo and address never carry over.
     config['logo'] = profile.get('logo') or ''
     config['url'] = profile.get('url') or ''
+    config['handle'] = profile.get('handle') or ''
+    config['cta_slide'] = profile.get('cta_slide') or 'Follow for more.'
     (root / 'brand.config.json').write_text(json.dumps(config, indent=2) + '\n')
     return config
 

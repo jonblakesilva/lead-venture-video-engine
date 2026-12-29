@@ -636,5 +636,191 @@
       "subtitle": "Tell a better story.",
       "url": "example.com"
     }
+  },
+  {
+    "id": "stat-pop",
+    "name": "Stat pop",
+    "category": "Overlay",
+    "purpose": "A number counts up on a glass card over the speaker.",
+    "frames": 90,
+    "sample": {
+      "title": "Example result",
+      "metric": 150,
+      "suffix": "+",
+      "subtitle": "Example data"
+    }
+  },
+  {
+    "id": "keyword-pill",
+    "name": "Keyword pill",
+    "category": "Overlay",
+    "purpose": "One or two words slam in on an accent block.",
+    "frames": 70,
+    "sample": {
+      "title": "The fix",
+      "keyword": "Speed to lead"
+    }
+  },
+  {
+    "id": "callout-arrow",
+    "name": "Callout arrow",
+    "category": "Overlay",
+    "purpose": "A handwritten note with an arrow that draws toward the speaker.",
+    "frames": 80,
+    "sample": {
+      "title": "Do this first",
+      "subtitle": "Example note"
+    }
+  },
+  {
+    "id": "text-bubble",
+    "name": "Text bubbles",
+    "category": "Overlay",
+    "purpose": "Text messages arrive one at a time with typing dots.",
+    "frames": 110,
+    "sample": {
+      "title": "Text message",
+      "items": [
+        "Hey Sam, thanks for your business!",
+        "Thanks! My neighbor needs you too.",
+        "Send them my way."
+      ]
+    }
+  },
+  {
+    "id": "review-stars",
+    "name": "Review stars",
+    "category": "Overlay",
+    "purpose": "Five stars land and a review count climbs.",
+    "frames": 100,
+    "sample": {
+      "title": "Google reviews",
+      "values": [
+        20,
+        60
+      ],
+      "subtitle": "(example)"
+    }
+  },
+  {
+    "id": "progress-steps",
+    "name": "Progress steps",
+    "category": "Overlay",
+    "purpose": "Steps on a line. The active one moves forward.",
+    "frames": 120,
+    "sample": {
+      "title": "How it works",
+      "items": [
+        "Call",
+        "Quote",
+        "Book",
+        "Review"
+      ]
+    }
+  },
+  {
+    "id": "price-slash",
+    "name": "Price slash",
+    "category": "Overlay",
+    "purpose": "The old price is crossed out and the new one lands.",
+    "frames": 90,
+    "sample": {
+      "title": "Example price",
+      "values": [
+        500,
+        199
+      ],
+      "suffix": "/mo",
+      "subtitle": "Example data"
+    }
+  },
+  {
+    "id": "calendar-fill",
+    "name": "Calendar fill",
+    "category": "Overlay",
+    "purpose": "A month fills up with booked days.",
+    "frames": 100,
+    "sample": {
+      "title": "Next month",
+      "metric": 17,
+      "subtitle": "days booked"
+    }
+  },
+  {
+    "id": "toast-stack",
+    "name": "Toast stack",
+    "category": "Overlay",
+    "purpose": "Phone alerts drop in from the top and stack.",
+    "frames": 100,
+    "sample": {
+      "items": [
+        "New lead: tree removal",
+        "Missed call texted back",
+        "New 5-star review"
+      ],
+      "labels": [
+        "Example alert",
+        "Example alert",
+        "Example alert"
+      ]
+    }
+  },
+  {
+    "id": "timeline-bar",
+    "name": "Timeline bar",
+    "category": "Overlay",
+    "purpose": "A line draws left to right with a marker for each milestone.",
+    "frames": 110,
+    "sample": {
+      "title": "Timeline",
+      "labels": [
+        "Day 1",
+        "Day 3",
+        "Day 7"
+      ],
+      "items": [
+        "Kickoff",
+        "System live",
+        "Website live"
+      ]
+    }
+  },
+  {
+    "id": "spotlight",
+    "name": "Spotlight",
+    "category": "Overlay",
+    "purpose": "Dims the picture except one box. For pointing at a screen recording.",
+    "frames": 80,
+    "sample": {
+      "title": "Look here",
+      "values": [
+        18,
+        30,
+        64,
+        22
+      ]
+    }
+  },
+  {
+    "id": "chapter-card",
+    "name": "Chapter card",
+    "category": "Education",
+    "purpose": "A big chapter number, a wipe and the title.",
+    "frames": 90,
+    "sample": {
+      "title": "Start with past customers",
+      "metric": 2,
+      "subtitle": "Chapter title example"
+    }
+  },
+  {
+    "id": "logo-sting",
+    "name": "Logo sting",
+    "category": "Conversion",
+    "purpose": "Opening sting: a ring opens, the logo lands and the name wipes in.",
+    "frames": 80,
+    "sample": {
+      "subtitle": "Example tagline"
+    }
   }
 ]
