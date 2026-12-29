@@ -2,7 +2,7 @@
 import sys, types, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-import bad_takes, level_speech
+import bad_takes, clip_candidates, level_speech
 from transcribe import collect
 
 
@@ -28,6 +28,16 @@ class RealFootage(unittest.TestCase):
         cuts = bad_takes.detect(timed('Ask for, ask if you can pay.', {2: 0.64}))
         self.assertEqual([(c['text'], c['confidence']) for c in cuts], [('Ask for,', 'low')])
         self.assertEqual(bad_takes.detect(timed('Ask for, ask if you can pay.')), [])
+
+    def test_parallel_list_is_not_a_restart(self):
+        self.assertEqual(bad_takes.detect(timed('If you answer your own phone, run your own estimates, this is for you.')), [])
+
+    def test_clips_start_on_standalone_sentences(self):
+        words = timed('Third, you need a business with some history behind it today. Most marketing companies waste $5,000 on strangers every single month. '
+                      'We start with the past customers who already paid you once.')
+        clips = clip_candidates.candidates(words, 3, 6)
+        self.assertTrue(clips[0]['transcript'].startswith('Most marketing'))
+        self.assertTrue(all(c['ending']['complete'] for c in clips))
 
     def test_symbols_join_the_word_before(self):
         w = lambda word, s: types.SimpleNamespace(word=word, start=s, end=s + 0.2, probability=0.9)

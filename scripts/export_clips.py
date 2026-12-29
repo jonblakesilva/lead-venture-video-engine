@@ -19,4 +19,4 @@ for c in clips:
   after=float(words[last+1]['start']) if last is not None and last+1<len(words) else None
   s2,e2=(snap_start(a.input,s) if s>0 else s),min(duration,snap_end(a.input,e,max(e,after) if after is not None else None))
   if 0<=s2<e2:s,e=s2,e2
- subprocess.run(['ffmpeg','-n','-ss',str(s),'-i',a.input,'-t',str(e-s),'-map','0:v:0','-map','0:a:0?','-c:v','libx264','-c:a','aac',str(out/(name+'.mp4'))],check=True)
+ subprocess.run(['ffmpeg','-v','error','-n','-ss',str(s),'-i',a.input,'-t',str(e-s),'-map','0:v:0','-map','0:a:0?','-c:v','libx264','-crf','17','-c:a','aac','-b:a','256k',str(out/(name+'.mp4'))],check=True)

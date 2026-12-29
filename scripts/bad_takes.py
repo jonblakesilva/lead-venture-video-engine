@@ -65,6 +65,9 @@ def detect(words, gap=0.8, fillers=True, max_n=6, window=8):
                     # Two common words coming back much later ("the service ... uses the service") is just speech.
                     if n == 2 and j - i > 6:
                         continue
+                    # "your own phone, run your own estimates" is a list. A real restart this short has a pause or comma right before it.
+                    if n == 2 and j - i > 3 and not words[j - 1]['text'].rstrip().endswith((',', '-')) and float(words[j]['start']) - float(words[j - 1]['end']) < 0.25:
+                        continue
                     best = (n, j)
                     break
             if best:

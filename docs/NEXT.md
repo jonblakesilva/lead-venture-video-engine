@@ -1,6 +1,8 @@
 # Next
 - [ ] Listen to the first real short from start to finish and note anything that sounds wrong
-- [ ] Run a real recording through the review page path (retakes.py, cleanup.py), and one long video
+- [ ] Cut real mistakes on the review page (the first long recording had none)
+- [ ] Replace the placeholder person in the split-screen scene when it is used as a side card
+- [ ] Keep 24 and 25 fps recordings at their own frame rate (everything is 30 fps now)
 - [ ] Confirm logo file
 - [ ] Save one real HighLevel draft and check it in the Social Planner
 - [ ] Move motion cards away from faces automatically

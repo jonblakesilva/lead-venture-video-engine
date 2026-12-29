@@ -73,8 +73,8 @@ function refresh(){
     if(removed.has(i)){i++;continue}
     const begin=i
     while(i+1<words.length&&!removed.has(i+1))i++
-    const start=begin===0?0:Math.max(words[begin-1].end,words[begin].start-.08)
-    const end=i===words.length-1?v.duration:Math.min(words[i+1].start,words[i].end+.10)
+    const start=begin===0?Math.max(0,words[0].start-.15):Math.max(words[begin-1].end,words[begin].start-.08)
+    const end=i===words.length-1?Math.min(v.duration,words[i].end+.6):Math.min(words[i+1].start,words[i].end+.10)
     keep.push({start,end})
     i++
   }

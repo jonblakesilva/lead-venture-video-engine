@@ -31,6 +31,10 @@ export type LongProps = {
   audio?: string;
   lowerThirds?: {start: number; end: number; name: string; title?: string}[];
   sfx?: Cue[];
+  /** Slow push-ins on the speaker. amount .1 = 10% closer. x and y are the point to push toward, in percent. */
+  zooms?: {start: number; end: number; amount?: number; x?: number; y?: number}[];
+  /** Slide the picture left while a side card is up, so the card never covers a centred speaker. Default on. */
+  makeRoom?: boolean;
   showBrand?: boolean;
 };
 export const longDefaults: LongProps = {
@@ -90,6 +94,11 @@ export const LongVideo: React.FC<LongProps> = (props) => {
   const sources = [video, ...angles];
   const plan = (cuts.length ? [...cuts].sort((a, c) => a.start - c.start) : [{start: 0, angle: 0}]).filter((c) => sources[c.angle]);
   if (!plan.length || sec(plan[0].start) > 0) plan.unshift({start: 0, angle: 0});
+  // Move aside for side cards. The picture is enlarged just enough that no edge shows.
+  const aside = props.makeRoom === false ? 0 : Math.max(0, ...overlays.filter((o) => !o.full).map((o) => inOut(t, o.start - 0.1, o.start + 0.5) * (1 - inOut(t, o.end - 0.4, o.end + 0.2))));
+  const z = (props.zooms ?? []).find((k) => t >= k.start && t < k.end);
+  const zoom = z ? 1 + (z.amount ?? 0.1) * Math.min(1, (t - z.start) / Math.max(0.1, z.end - z.start)) : 1;
+  const camera = `translateX(${-9 * aside}%) scale(${(1 + 0.19 * aside) * zoom})`;
   const multi = plan.length > 1 || Boolean(props.audio);
   return (
     <BrandContext.Provider value={b}>
@@ -99,7 +108,7 @@ export const LongVideo: React.FC<LongProps> = (props) => {
           if (to <= from) return null;
           return (
             <Sequence key={i} from={from} durationInFrames={to - from} layout="none">
-              <OffthreadVideo src={staticFile(sources[c.angle])} startFrom={from} muted={multi} style={{position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain'}} />
+              <OffthreadVideo src={staticFile(sources[c.angle])} startFrom={from} muted={multi} style={{position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', transform: camera, transformOrigin: z && !aside ? `${z.x ?? 50}% ${z.y ?? 45}%` : '50% 50%'}} />
             </Sequence>
           );
         })}

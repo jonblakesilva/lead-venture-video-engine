@@ -78,7 +78,7 @@ All scenes read brand.config.json. To rebrand, run `python scripts/white_label.p
 
 ## Status
 
-Beta. The workflow passes automated tests on synthetic footage. One real phone recording (2:30, one speaker) went from transcript to finished vertical short in December 2026. An AI agent planned the cuts and graphics, and a person should still watch every video with sound before posting. Long videos, multiple cameras and the HighLevel drafts have not been tried on real material. See the [checklist](docs/IMPLEMENTATION_CHECKLIST.md) and [audit](docs/AUDIT.md) for known limits.
+Beta. The workflow passes automated tests on synthetic footage. One real phone recording (2:30, one speaker) went from transcript to finished vertical short in December 2026. An AI agent planned the cuts and graphics, and a person should still watch every video with sound before posting. A real 3:55 widescreen talk also went through the review page and the long video composition. Multiple cameras, B-roll cards, letter decks and the HighLevel drafts have not been tried on real material. See the [checklist](docs/IMPLEMENTATION_CHECKLIST.md) and [audit](docs/AUDIT.md) for known limits.
 
 ## Licensing
 

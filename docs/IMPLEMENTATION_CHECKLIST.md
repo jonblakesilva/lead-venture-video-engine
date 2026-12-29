@@ -35,7 +35,9 @@
 - [ ] Separate white label repository and release
 - [x] Real footage, vertical short. One real phone recording (2:30, one speaker) went from transcript to finished vertical short in December 2026. It used transcribe, bad_takes, level_speech, apply_cuts, track_speaker, prepare_short, the Short composition, export_platforms and qc. The cut list and graphics were edited by an AI agent.
 - [x] Volume repair for recordings whose level drops partway (level_speech.py)
-- [ ] Real footage for the rest: the retakes.py and cleanup.py path, clip selection, long videos, multicamera, B-roll cards and letter decks
+- [x] Real footage, long video. A 3:55 widescreen talk went through retakes.py, the review page in a browser, cleanup.py, prepare_long.py and LongHD. The recording had no mistakes, so only caption corrections and end trims were exercised, not word cuts.
+- [x] Real footage, clip picking. clip_candidates.py now tries every sentence as a start. On the real talk its order was still rough, and an AI agent chose the final clip.
+- [ ] Real footage for multicamera, B-roll cards and letter decks
 - [ ] Choose a repository license (owner decision)
 - [x] Brand colors matched to the website source
 - [ ] Confirm logo file (owner decision)
