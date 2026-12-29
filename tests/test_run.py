@@ -1,4 +1,4 @@
-import contextlib, datetime, io, json, os, shutil, sys, tempfile, unittest
+import contextlib, datetime, io, json, os, re, shutil, sys, tempfile, unittest
 from unittest import mock
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
@@ -174,6 +174,365 @@ class Sending(unittest.TestCase):
             self.assertTrue(sent)
         finally:
             learn.HOME = old
+
+
+SHORTS = [{'file': 'shorts/short-01-energy-instagram.mp4', 'files': {'vertical': 'shorts/short-01-energy-instagram.mp4', 'feed': 'shorts/short-01-energy-feed.mp4'},
+           'text': 'Hello there. More.', 'start': 10.0, 'end': 34.5, 'hook_score': 50, 'variant': 'energy',
+           'variants': {s: {'file': f'shorts/short-01-{s}-instagram.mp4', 'files': {'vertical': f'shorts/short-01-{s}-instagram.mp4', **({'feed': 'shorts/short-01-energy-feed.mp4'} if s == 'energy' else {})}}
+                        for s in ('educational', 'energy', 'premium')}}]
+PACK = {'template': 'bold', 'cta': '', 'quotes': [{'text': 'A quote here.'}], 'carousel': []}
+
+
+class ShapesAndVariations(unittest.TestCase):
+    """Flags, file names, the schedule and the review page's choices. Nothing is rendered."""
+    def test_flags_default_to_how_it_was(self):
+        a = run.parser().parse_args(['talk.mp4'])
+        self.assertEqual((a.shapes, a.variations, a.overlays, a.post_all), ([], 1, 'auto', False))
+        a = run.parser().parse_args(['talk.mp4', '--shapes', 'feed', 'wide', '--variations', '3', '--overlays', 'basic', '--post-all'])
+        self.assertEqual((a.shapes, a.variations, a.overlays, a.post_all), (['feed', 'wide'], 3, 'basic', True))
+        for bad in (['--shapes', 'round'], ['--variations', '2'], ['--overlays', 'lots']):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                run.parser().parse_args(['talk.mp4', *bad])
+
+    def test_names_and_which_style_is_scheduled(self):
+        self.assertEqual(run.variant_names('short-01'), {None: 'short-01'})
+        self.assertEqual(run.variant_names('short-01', 3), {'educational': 'short-01-educational', 'energy': 'short-01-energy', 'premium': 'short-01-premium'})
+        why = ['look: x', 'variant: "premium" has beaten "energy" by 1.3x across 6 posts']
+        self.assertEqual(run.pick_variant({}, {}, []), ('energy', []))
+        self.assertEqual(run.pick_variant({}, {'variant': 'premium'}, why), ('premium', why[1:]))
+        self.assertEqual(run.pick_variant({'variant': 'educational', 'variant_why': ['kept']}, {'variant': 'premium'}, why), ('educational', ['kept']), 'a second go keeps the first choice')
+        self.assertEqual(run.pick_variant({}, {'variant': 'loud'}, why)[0], 'energy')
+
+    def test_presets_come_from_variants(self):
+        import variants
+        base = {'style': 'educational', 'layout': 'full', 'visuals': [{'mode': 'float'}], 'words': [1, 2]}
+        self.assertEqual(variants.preset(base, 'energy'), {**base, 'style': 'energy', 'layout': 'full'})
+        self.assertEqual(variants.preset(base, 'educational')['layout'], 'split')
+        self.assertEqual(variants.preset({**base, 'visuals': []}, 'educational')['layout'], 'full')
+        self.assertEqual(base['style'], 'educational', 'the props given are not changed')
+        with self.assertRaises(ValueError):
+            variants.preset(base, 'loud')
+
+    def test_shape_files_records_what_was_made_and_why_not(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d); final = root / 'shorts' / 'short-01-instagram.mp4'
+            (root / 'p.json').write_text('{}')
+            calls, notes = [], []
+            def fake(short, out, props, shapes, audio_from=None):
+                calls.append((short, out, props, shapes, audio_from))
+                return {'feed': out / 'short-01-feed.mp4', 'square': None, 'wide': None, 'skipped': {'square': 'graphics not checked for the square cut: stat-pop', 'wide': 'the source footage is not widescreen'}}
+            with mock.patch.object(run.export_platforms, 'export_shapes', fake):
+                self.assertEqual(run.shape_files(root, final, root / 'p.json', [], 'short-01', notes), {'vertical': 'shorts/short-01-instagram.mp4'})
+                self.assertEqual((calls, notes), ([], []), 'no extra shape asked for means no extra work')
+                files = run.shape_files(root, final, root / 'p.json', ['feed', 'square', 'wide'], 'short-01', notes)
+            self.assertEqual(files, {'vertical': 'shorts/short-01-instagram.mp4', 'feed': 'shorts/short-01-feed.mp4'})
+            # The leveled upload copy is both the short and the sound, and the files land next to it.
+            self.assertEqual(calls, [(final, root / 'shorts', root / 'p.json', ('feed', 'square', 'wide'), final)])
+            with mock.patch.object(run.export_platforms, 'export_shapes', fake):
+                run.shape_files(root, final, root / 'gone.json', ['feed'], 'short-01', [])
+            self.assertIsNone(calls[-1][2], 'no props file left: the exporter is told, and it refuses rather than crops')
+            self.assertEqual(notes, ['short-01: the square shape was not made: graphics not checked for the square cut: stat-pop.', 'short-01: the wide shape was not made: the source footage is not widescreen.'])
+
+    def test_schedule_carries_files_and_keeps_two_styles_back(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            plain = run.build_schedule(root, [{'file': 'shorts/short-01-instagram.mp4', 'text': 'Hi there.', 'start': 0, 'end': 20, 'hook_score': 1}], None, None, datetime.date(2027, 1, 4), ['12:15'], 'UTC')
+            self.assertEqual((plain['posts'][0]['id'], plain['posts'][0]['media'], plain['posts'][0]['files']), ('short-01', ['shorts/short-01-instagram.mp4'], {'vertical': 'shorts/short-01-instagram.mp4'}))
+            self.assertNotIn('variant', plain['posts'][0])
+            s = run.build_schedule(root, SHORTS, None, PACK, datetime.date(2027, 1, 4), ['12:15'], 'UTC')
+            got = [(p['id'], p['include'], p.get('alternate'), p['when'], p.get('variant'), p.get('group')) for p in s['posts']]
+            self.assertEqual(got, [('short-01-energy', True, False, '2027-01-04T12:15', 'energy', 'short-01'), ('quote-01', True, None, '2027-01-05T12:15', None, None),
+                                   ('short-01-educational', False, True, '2027-01-04T12:15', 'educational', 'short-01'), ('short-01-premium', False, True, '2027-01-04T12:15', 'premium', 'short-01')])
+            self.assertEqual(s['posts'][0]['files'], SHORTS[0]['files'])
+            self.assertEqual(s['posts'][0]['media'], ['shorts/short-01-energy-instagram.mp4'], 'media stays the vertical file')
+            self.assertEqual(s['posts'][2]['files'], {'vertical': 'shorts/short-01-educational-instagram.mp4'})
+            every = run.build_schedule(root, SHORTS, None, PACK, datetime.date(2027, 1, 4), ['12:15'], 'UTC', post_all=True)
+            self.assertEqual([(p['id'], p['include'], p['when'][:10]) for p in every['posts']],
+                             [('short-01-energy', True, '2027-01-04'), ('quote-01', True, '2027-01-05'), ('short-01-educational', True, '2027-01-06'), ('short-01-premium', True, '2027-01-07')])
+
+    @unittest.skipUnless(shutil.which('node'), 'Node is not installed')
+    def test_review_page_switches_style_and_posts_all_three(self):
+        import re, subprocess
+        page = (Path(run.__file__).with_name('run-review.html')).read_text(encoding='utf-8')
+        model = re.search(r'<script id="model">(.*?)</script>', page, re.S).group(1)
+        with tempfile.TemporaryDirectory() as d:
+            s = run.build_schedule(Path(d), SHORTS, None, PACK, datetime.date(2027, 1, 4), ['12:15'], 'UTC')
+        steps = "model.choose(s,'short-01','premium');snap();model.share(s,'short-01','text','New words.');model.postAll(s,'short-01',true);snap();model.choose(s,'short-01','educational');snap();model.postAll(s,'short-01',false);snap()"
+        js = f"{model};const s={json.dumps(s)},out=[];const snap=()=>out.push(s.posts.map(p=>[p.id,p.include,p.alternate??null,p.when,p.text,p.media[0]]));{steps};console.log(JSON.stringify({{out,groups:model.groups(s),main:model.main(s,'short-01').id}}))"
+        r = subprocess.run(['node', '-e', js], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        got = json.loads(r.stdout)
+        self.assertEqual((got['groups'], got['main']), (['short-01'], 'short-01-educational'))
+        state = lambda snap: {row[0]: tuple(row[1:4]) for row in snap}
+        a, b, c, e = (state(x) for x in got['out'])
+        # Switch: premium takes the date, energy steps back. Still one post for this short.
+        self.assertEqual(a, {'short-01-energy': (False, True, '2027-01-04T12:15'), 'quote-01': (True, None, '2027-01-05T12:15'),
+                             'short-01-educational': (False, True, '2027-01-04T12:15'), 'short-01-premium': (True, False, '2027-01-04T12:15')})
+        # Post all three: the other two go on the next free days after everything else.
+        self.assertEqual(b, {'short-01-energy': (True, True, '2027-01-06T12:15'), 'quote-01': (True, None, '2027-01-05T12:15'),
+                             'short-01-educational': (True, True, '2027-01-07T12:15'), 'short-01-premium': (True, False, '2027-01-04T12:15')})
+        # Switch while all three go out: the two trade dates.
+        self.assertEqual((c['short-01-educational'], c['short-01-premium']), ((True, False, '2027-01-04T12:15'), (True, True, '2027-01-07T12:15')))
+        self.assertEqual(sum(v[0] for k, v in e.items() if k.startswith('short')), 1)
+        self.assertEqual(e['short-01-educational'], (True, False, '2027-01-04T12:15'))
+        # The files never move between posts, and the words are shared by the three.
+        for snap in got['out']:
+            self.assertEqual({row[0]: row[5] for row in snap}, {p['id']: p['media'][0] for p in s['posts']})
+        self.assertEqual([row[4] for row in got['out'][-1] if row[0].startswith('short')], ['New words.'] * 3)
+        # A run without styles still draws: the page falls back to one card per post.
+        self.assertIn("if(p.group){", page)
+
+
+DOM_STUB = """
+const node=()=>{const n={children:[],style:{},classList:{toggle(){}},append(...k){n.children.push(...k)},prepend(){},replaceChildren(...k){n.children=k},setAttribute(k,v){n[k]=v},click(){},focus(){}};return n}
+const found={};globalThis.document={createElement:tag=>Object.assign(node(),{tag}),querySelector:q=>found[q]||(found[q]=node())}
+globalThis.confirm=()=>true;globalThis.URL={createObjectURL:()=>''};globalThis.Blob=function(){}
+const walk=(n,f)=>{if(n&&typeof n==='object'){f(n);(n.children||[]).forEach(c=>walk(c,f))}}
+"""
+
+
+class ReviewPage(unittest.TestCase):
+    """The review page's own script, run against a stand-in for the browser. Catches a page that would not draw."""
+    def draw(self, schedule, after=''):
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            run.review_page(Path(d), schedule, {'notes': ['A note.'], 'learned': [], 'cuts': []})
+            page = (Path(d) / 'index.html').read_text(encoding='utf-8')
+        scripts = re.findall(r'<script[^>]*>(.*?)</script>', page, re.S)
+        self.assertEqual(len(scripts), 2)
+        tail = "const all=[];walk(found['#posts'],n=>all.push(n));" + after + ";console.log(JSON.stringify({cards:found['#posts'].children.length,count:found['#count'].textContent,videos:all.filter(n=>n.tag==='video').map(n=>n.src),radios:all.filter(n=>n.type==='radio').length,posts:s.posts.map(p=>[p.id,p.include!==false])}))"
+        r = subprocess.run(['node', '-e', DOM_STUB + '\n'.join(scripts) + tail], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    @unittest.skipUnless(shutil.which('node'), 'Node is not installed')
+    def test_a_run_without_styles_draws_one_card_per_post(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = run.build_schedule(Path(d), [{'file': 'shorts/short-01-instagram.mp4', 'files': {'vertical': 'shorts/short-01-instagram.mp4', 'feed': 'shorts/short-01-feed.mp4'}, 'text': 'Hi there.', 'start': 0, 'end': 20, 'hook_score': 1}], None, PACK, datetime.date(2027, 1, 4), ['12:15'], 'UTC')
+        got = self.draw({**s, 'posts': [{k: v for k, v in q.items() if k != 'files'} for q in s['posts']]})  # a schedule from before shapes existed has no "files"
+        self.assertEqual((got['cards'], got['count'], got['radios']), (2, '2 of 2 posts included', 0))
+        self.assertEqual(self.draw(s)['videos'], ['shorts/short-01-instagram.mp4'])
+
+    @unittest.skipUnless(shutil.which('node'), 'Node is not installed')
+    def test_three_styles_play_side_by_side_with_a_choice(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = run.build_schedule(Path(d), SHORTS, None, PACK, datetime.date(2027, 1, 4), ['12:15'], 'UTC')
+        got = self.draw(s)
+        self.assertEqual((got['cards'], got['radios'], got['count']), (2, 3, '2 of 2 posts included. 2 other styles kept back'))
+        self.assertEqual(sorted(got['videos']), sorted(f'shorts/short-01-{v}-instagram.mp4' for v in ('educational', 'energy', 'premium')))
+        # Pick premium with its radio, then tick "Post all three".
+        pick = "all.filter(n=>n.type==='radio')[2].onchange();const again=[];walk(found['#posts'],n=>again.push(n));again.find(n=>n.type==='checkbox').checked=true;again.find(n=>n.type==='checkbox').onchange()"
+        got = self.draw(s, pick)
+        self.assertEqual(got['posts'], [['short-01-energy', True], ['quote-01', True], ['short-01-educational', True], ['short-01-premium', True]])
+        self.assertEqual(got['count'], '4 of 4 posts included')
+
+
+class OneCommandWithoutRendering(unittest.TestCase):
+    """run.main() from the shorts step on, with every outside tool stood in for. Checks the wiring, not the picture."""
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory(); self.tmp = Path(self.dir.name)
+        self.old = learn.HOME, run.ROOT, run.PUBLIC
+        learn.HOME, run.ROOT, run.PUBLIC = self.tmp / 'learn', self.tmp, self.tmp / 'public'
+        self.video = self.tmp / 'talk.mp4'; self.video.write_bytes(b'0')
+        self.run = self.tmp / 'out' / 'runs' / 'unit'
+        work, pub = self.run / 'work', self.tmp / 'public' / 'runs' / 'unit'
+        work.mkdir(parents=True); pub.mkdir(parents=True)
+        words = talk('We waive the setup fee. ' + 'You only pay when the site is live and working for you. ' * 4)
+        (work / 'transcript.json').write_text(json.dumps({'words': words}))
+        (work / 'edited.json').write_text(json.dumps({'words': words}))
+        (work / 'cuts.json').write_text(json.dumps({'approved': True, 'cuts': []}))
+        (work / 'clips.json').write_text(json.dumps([{'start': words[0]['start'], 'end': words[-1]['end'], 'opening': {'text': 'We waive the setup fee.', 'score': 70}}]))
+        (pub / 'edited.mp4').write_bytes(b'0')
+        self.renders, self.shapes = [], []
+
+    def tearDown(self):
+        learn.HOME, run.ROOT, run.PUBLIC = self.old
+        self.dir.cleanup()
+
+    def sh(self, *cmd):
+        cmd = [str(c) for c in cmd]
+        if cmd[0] == 'ffmpeg':
+            Path(cmd[-1]).write_bytes(b'clip')
+        elif cmd[:3] == ['npx', 'remotion', 'render']:
+            props = json.loads(Path(next(c for c in cmd if c.startswith('--props=')).split('=', 1)[1]).read_text())
+            self.renders.append((cmd[4], Path(cmd[5]).name, props['style'], props['layout'], (props.get('hook') or {}).get('text'), len(props['words'])))
+            Path(cmd[5]).write_bytes(b'render')
+
+    def py(self, script, *args):
+        args = [str(x) for x in args]
+        if script == 'track_speaker.py':
+            Path(args[1]).write_text(json.dumps({'focus': [{'t': 0, 'x': 50, 'y': 55}]}))
+        elif script == 'prepare_short.py':
+            Path(args[3]).write_text(json.dumps({'video': 'runs/unit/short-01.mp4', 'durationSeconds': 30, 'words': json.loads(Path(args[1]).read_text())['words'], 'visuals': [], 'layout': args[5], 'focusX': 50, 'style': 'educational', 'sourceAspect': 1.7778}))
+        elif script == 'export_platforms.py':
+            Path(args[1]).mkdir()
+            for name in ('instagram', 'tiktok', 'youtube'):
+                (Path(args[1]) / f'{Path(args[0]).stem}-{name}.mp4').write_bytes(b'upload')
+        else:
+            raise AssertionError(script)
+
+    def export_shapes(self, short, out, props, shapes, audio_from=None):
+        self.shapes.append((Path(short).name, Path(props).name, shapes, Path(audio_from).name))
+        made = {s: Path(out) / f'{run.export_platforms.base_name(short)}-{s}.mp4' for s in shapes if s != 'wide'}
+        for f in made.values():
+            f.write_bytes(b'shape')
+        return {**{s: None for s in shapes}, **made, 'skipped': {'wide': 'the source footage is not widescreen'} if 'wide' in shapes else {}}
+
+    def go(self, *flags):
+        info = {'width': 1920, 'height': 1080, 'duration': 40.0}
+        with mock.patch.object(run, 'sh', self.sh), mock.patch.object(run, 'py', self.py), mock.patch.object(run, 'probe', lambda _: info), \
+                mock.patch.object(run.level_speech, 'drop', lambda *a: 0), mock.patch.object(run.export_platforms, 'export_shapes', self.export_shapes), contextlib.redirect_stdout(io.StringIO()) as said:
+            run.main([str(self.video), '--name', 'unit', '--skip', 'long', 'cards', '--overlays', 'off', '--start', '2030-01-07', *flags])
+        return json.loads((self.run / 'schedule.json').read_text()), json.loads((self.run / 'work' / 'report.json').read_text()), said.getvalue()
+
+    def test_plain_run_is_one_render_and_no_shapes(self):
+        schedule, report, said = self.go()
+        self.assertEqual([r[:4] for r in self.renders], [('Short', 'short-01.mp4', 'educational', 'full')])
+        self.assertEqual(self.shapes, [])
+        self.assertEqual(sorted(f.name for f in (self.run / 'shorts').iterdir()), ['short-01-instagram.mp4', 'short-01-tiktok.mp4', 'short-01-youtube.mp4'])
+        post = schedule['posts'][0]
+        self.assertEqual((post['id'], post['media'], post['files']), ('short-01', ['shorts/short-01-instagram.mp4'], {'vertical': 'shorts/short-01-instagram.mp4'}))
+        self.assertEqual(schedule['made_with'], {'template': 'bold', 'style': 'overlay'})
+        self.assertNotIn('shapes', report)
+        self.assertIn('1 posts planned', said)
+        self.go()
+        self.assertEqual(len(self.renders), 1, 'a second go makes nothing again')
+
+    def test_shapes_are_made_after_the_short_and_carry_on_after_a_stop(self):
+        schedule, report, _ = self.go('--shapes', 'feed', 'square', 'wide')
+        self.assertEqual(self.shapes, [('short-01-instagram.mp4', 'short-01-props.json', ('feed', 'square', 'wide'), 'short-01-instagram.mp4')])
+        files = {'vertical': 'shorts/short-01-instagram.mp4', 'feed': 'shorts/short-01-feed.mp4', 'square': 'shorts/short-01-square.mp4'}
+        self.assertEqual((schedule['posts'][0]['files'], schedule['posts'][0]['media']), (files, ['shorts/short-01-instagram.mp4']))
+        self.assertEqual(report['shapes'], {'short-01': files})
+        self.assertIn('short-01: the wide shape was not made: the source footage is not widescreen.', report['notes'])
+        self.assertTrue(all((self.run / f).is_file() for f in files.values()))
+        self.go('--shapes', 'feed', 'square', 'wide')
+        self.assertEqual(len(self.renders), 1, 'the short is not rendered again')
+
+    def test_three_styles_same_cut_one_scheduled(self):
+        schedule, report, said = self.go('--variations', '3', '--shapes', 'feed')
+        self.assertEqual([r[1:4] for r in self.renders], [('short-01-educational.mp4', 'educational', 'full'), ('short-01-energy.mp4', 'energy', 'full'), ('short-01-premium.mp4', 'premium', 'full')])
+        self.assertEqual(len({r[4:] for r in self.renders}), 1, 'the same hook and the same words in all three')
+        self.assertEqual(len(list((self.run / 'shorts').glob('short-01-*-*.mp4'))), 10)  # 3 styles x 3 platforms, and one 4:5 file
+        # Other shapes only for the style that is scheduled.
+        self.assertEqual(self.shapes, [('short-01-energy-instagram.mp4', 'short-01-energy-props.json', ('feed',), 'short-01-energy-instagram.mp4')])
+        posts = {p['id']: p for p in schedule['posts']}
+        self.assertEqual({k: (p['include'], p['variant'], p['alternate']) for k, p in posts.items()},
+                         {'short-01-energy': (True, 'energy', False), 'short-01-educational': (False, 'educational', True), 'short-01-premium': (False, 'premium', True)})
+        self.assertEqual(posts['short-01-energy']['files'], {'vertical': 'shorts/short-01-energy-instagram.mp4', 'feed': 'shorts/short-01-energy-feed.mp4'})
+        self.assertEqual(posts['short-01-premium']['files'], {'vertical': 'shorts/short-01-premium-instagram.mp4'})
+        self.assertEqual(schedule['made_with'], {'template': 'bold', 'style': 'overlay', 'variations': 3})
+        self.assertEqual(json.loads((self.run / 'work' / 'choices.json').read_text())['variant'], 'energy')
+        self.assertIn('1 posts planned', said)
+        # A stop after two styles: only the missing one is rendered.
+        for f in (self.run / 'shorts').glob('short-01-premium-*.mp4'):
+            f.unlink()
+        self.go('--variations', '3', '--shapes', 'feed')
+        self.assertEqual([r[1] for r in self.renders[3:]], ['short-01-premium.mp4'])
+        # The posts that go out are recorded with their style, so results can pick a winner.
+        with contextlib.redirect_stdout(io.StringIO()):
+            logged = learn.log(self.run)
+        self.assertEqual([(p['post'], p['variant'], p['style']) for p in logged], [('short-01-energy', 'energy', 'overlay')])
+
+    def test_post_all_schedules_three_days_and_makes_shapes_for_each(self):
+        schedule, _, said = self.go('--variations', '3', '--shapes', 'feed', '--post-all')
+        self.assertEqual(sorted(s[0] for s in self.shapes), ['short-01-educational-instagram.mp4', 'short-01-energy-instagram.mp4', 'short-01-premium-instagram.mp4'])
+        self.assertEqual([(p['id'], p['include'], p['when']) for p in schedule['posts']],
+                         [('short-01-energy', True, '2030-01-07T12:15'), ('short-01-educational', True, '2030-01-08T12:15'), ('short-01-premium', True, '2030-01-09T12:15')])
+        self.assertTrue(all('feed' in p['files'] for p in schedule['posts']))
+        self.assertIn('3 posts planned', said)
+
+    def test_results_choose_the_style(self):
+        learn.HOME.mkdir()
+        (learn.HOME / 'learned.json').write_text(json.dumps({'picks': {'variant': {'value': 'premium', 'over': 'energy', 'by': 1.3, 'posts': 6}}, 'tested': {}}))
+        schedule, report, _ = self.go('--variations', '3')
+        self.assertEqual([p['id'] for p in schedule['posts'] if p['include']], ['short-01-premium'])
+        self.assertEqual(report['learned'], ['variant: "premium" has beaten "energy" by 1.3x across 6 posts'])
+        # Without --variations the style advice is not asked for and nothing changes.
+        shutil.rmtree(self.run / 'shorts'); (self.run / 'work' / 'choices.json').unlink()
+        schedule, report, _ = self.go()
+        self.assertEqual((schedule['posts'][0]['id'], report['learned']), ('short-01', []))
+
+
+class SendingShapes(unittest.TestCase):
+    """Each platform gets the shape that suits it, each file is uploaded once, and nothing reaches the planner here."""
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory(); self.folder = d = Path(self.dir.name)
+        for name in ('v.mp4', 'f.mp4', 's.mp4', 'a.png'):
+            (d / name).write_bytes(name.encode())
+        self.post = {'id': 'short-01', 'kind': 'short', 'text': 'Watch this.', 'title': 'Watch', 'video': 'short', 'media': ['v.mp4'], 'files': {'vertical': 'v.mp4', 'feed': 'f.mp4', 'square': 's.mp4'},
+                     'platforms': ['instagram', 'facebook', 'linkedin', 'tiktok', 'youtube', 'google'], 'when': '2027-01-04T12:15'}
+        self.schedule = {'approved': True, 'timezone': 'America/New_York', 'posts': [self.post, {'id': 'quote-01', 'text': 'Hi.', 'media': ['a.png'], 'platforms': ['instagram', 'facebook'], 'when': '2027-01-05T12:15'}]}
+        self.accounts = {p: p.upper() for p in self.post['platforms']}
+        self.now = datetime.datetime(2027, 1, 1, tzinfo=datetime.timezone.utc)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def chosen(self, schedule=None):
+        items, _ = social_drafts.plan_items(schedule or self.schedule, self.accounts, 'U', self.folder, now=self.now)
+        return {(i['post'], i['platform']): (i['shape'], [Path(m['url']).name for m in i['payload']['media']]) for i in items}, items
+
+    def test_each_platform_gets_its_best_shape(self):
+        by, items = self.chosen()
+        self.assertEqual({k[1]: v for k, v in by.items() if k[0] == 'short-01'},
+                         {'instagram': ('vertical', ['v.mp4']), 'tiktok': ('vertical', ['v.mp4']), 'youtube': ('vertical', ['v.mp4']), 'facebook': ('feed', ['f.mp4']), 'linkedin': ('feed', ['f.mp4']), 'google': ('vertical', ['v.mp4'])})
+        self.assertEqual(by[('quote-01', 'instagram')], (None, ['a.png']))
+        # One planner post per platform, each with one account and its own file: nothing has to be split.
+        self.assertTrue(all(len(i['payload']['accountIds']) == 1 for i in items))
+        self.assertEqual(len(items), 8)
+        self.post['files'] = {'vertical': 'v.mp4', 'square': 's.mp4'}
+        by, _ = self.chosen()
+        self.assertEqual((by[('short-01', 'facebook')], by[('short-01', 'linkedin')]), (('vertical', ['v.mp4']), ('square', ['s.mp4'])))
+
+    def test_a_schedule_without_files_is_sent_as_before_and_keys_do_not_move(self):
+        _, with_files = self.chosen()
+        old = json.loads(json.dumps(self.schedule)); del old['posts'][0]['files']
+        by, without = self.chosen(old)
+        self.assertEqual(by[('short-01', 'facebook')], (None, ['v.mp4']))
+        self.assertEqual([i['key'] for i in with_files], [i['key'] for i in without], 'adding a shape later never sends a post twice')
+
+    def test_a_missing_shape_file_stops_before_anything_is_sent(self):
+        (self.folder / 'f.mp4').unlink()
+        with self.assertRaises(SystemExit) as e:
+            self.chosen()
+        self.assertIn('f.mp4', str(e.exception))
+
+    def test_each_file_is_uploaded_once(self):
+        _, items = self.chosen()
+        uploads, posts = [], []
+        def call(method, path, body=None, **k):
+            posts.append(json.loads(body))
+            return {'post': {'_id': f'id-{len(posts)}'}}
+        said = io.StringIO()
+        with mock.patch.object(social_drafts, 'upload', lambda f, base=None: uploads.append(Path(f).name) or f'https://files.example/{Path(f).name}'), \
+                mock.patch.object(social_drafts, 'call', call), contextlib.redirect_stdout(said):
+            self.assertEqual(social_drafts.send_plan(items, 'LOC', self.folder / 'ledger.json'), 8)
+            self.assertEqual(social_drafts.send_plan(items, 'LOC', self.folder / 'ledger.json'), 0)
+        self.assertEqual(sorted(uploads), ['a.png', 'f.mp4', 'v.mp4'], 'three files for eight posts')
+        sent = {(p['accountIds'][0], p['media'][0]['url']) for p in posts}
+        self.assertIn(('FACEBOOK', 'https://files.example/f.mp4'), sent)
+        self.assertIn(('INSTAGRAM', 'https://files.example/v.mp4'), sent)
+        self.assertEqual(len(posts), 8)
+        lines = said.getvalue().splitlines()
+        self.assertIn('short-01 (facebook): draft saved, feed file', lines)
+        self.assertIn('short-01 (instagram): draft saved, vertical file', lines)
+        self.assertIn('quote-01 (instagram): draft saved', lines)
+        self.assertIn('short-01 (facebook): already sent, skipped', lines)
+
+    def test_the_dry_run_names_the_shape(self):
+        (self.folder / 'schedule.json').write_text(json.dumps(self.schedule))
+        said = io.StringIO()
+        with mock.patch.object(social_drafts, 'ACCOUNTS', self.folder / 'none.json'), mock.patch.object(social_drafts, 'call', side_effect=AssertionError('no network')), contextlib.redirect_stdout(said):
+            social_drafts.main(['plan', str(self.folder / 'schedule.json'), '--account', 'facebook=FB', '--account', 'instagram=IG'])
+        lines = said.getvalue().splitlines()
+        self.assertTrue(any(re.search(r'facebook\s+short-01\s+1 file\(s\) \[feed\]  Watch this\.', l) for l in lines), lines)
+        self.assertTrue(any(re.search(r'instagram\s+short-01\s+1 file\(s\) \[vertical\]  Watch this\.', l) for l in lines), lines)
+        self.assertTrue(any(re.search(r'instagram\s+quote-01\s+1 file\(s\)  Hi\.', l) for l in lines), lines)
+        import app
+        plan = app.plan_summary(lines)
+        self.assertEqual(next(p for p in plan['posts'] if p['post'] == 'short-01')['shapes'], {'facebook': '4:5', 'instagram': 'vertical'})
+        self.assertNotIn('shapes', next(p for p in plan['posts'] if p['post'] == 'quote-01'))
 
 
 if __name__ == '__main__':

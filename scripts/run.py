@@ -14,6 +14,11 @@ schedule.json, then send it to HighLevel:
   python scripts/social_drafts.py plan out/runs/NAME/schedule.json --send              saves drafts
   python scripts/social_drafts.py plan out/runs/NAME/schedule.json --send --schedule   schedules them
 
+More from the same footage, each adding render time:
+  --shapes feed square wide   other shapes of each short: 4:5 for the feed, square, and widescreen (widescreen footage only)
+  --variations 3              each short in three styles (educational, energy, premium). One is scheduled, you can switch on the review page
+  --overlays auto|basic|off   graphics floated over you, chosen from what you say
+
 Run it again after a stop and it carries on where it left off. Automatic picks (cuts, clips, quotes)
 are a first pass from wording and sound. Watch every video with sound before it goes out.
 """
@@ -23,12 +28,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / 'public'
 sys.path.insert(0, str(Path(__file__).parent))
-import bad_takes, clip_candidates, content_pack, learn, level_speech  # noqa: E402
+import bad_takes, clip_candidates, content_pack, export_platforms, learn, level_speech, overlay_plan, variants  # noqa: E402
 from multiply_content import sentences  # noqa: E402
 
 LOOKS = ['bold', 'notes', 'tweet', 'photo', 'clean', 'frame', 'poster', 'editorial', 'chat', 'checklist', 'spotlight']
 SHORT_ON = ['instagram', 'facebook', 'tiktok', 'youtube']
 IMAGE_ON = ['instagram', 'facebook', 'linkedin']
+SHAPES = ['feed', 'square', 'wide']  # extra shapes of a short. Vertical is always made
+DEFAULT_VARIANT = 'energy'
 
 
 def sh(*cmd):
@@ -141,10 +148,12 @@ def number(text):
     return {'metric': int(value) if value.is_integer() else value, 'prefix': '$' if found.startswith('$') else '', 'suffix': '%' if found.endswith('%') else ''}
 
 
-def short_props(base, words, speaker, style='overlay'):
-    """Add a hook title, big numbers and slow push-ins to plain short props.
+def short_props(base, words, speaker, style='overlay', overlays='auto', vocabulary=None, clip=None, skipped=None):
+    """Add a hook title, overlays and slow push-ins to plain short props.
 
     overlay keeps the speaker full screen with graphics floating above. split shows graphics in a panel on top.
+    overlays: auto picks from the whole overlay catalog by what is said (overlay_plan.py), basic shows only
+    spoken money and percent figures, off adds none. clip is the short's footage, used to keep overlays off the face.
     """
     sents = sentences(words)
     visuals, extra = [], {}
@@ -154,15 +163,29 @@ def short_props(base, words, speaker, style='overlay'):
     elif sents:
         extra['hook'] = {'text': sents[0]['text'], 'end': round(min(sents[0]['end'] + 0.4, 6), 2)}
     last = extra['hook']['end'] if 'hook' in extra else (visuals[-1]['end'] if visuals else 0)
-    for s in sents[1:]:
+    if overlays == 'auto' and style != 'split':
+        visuals += overlay_plan.place(overlay_plan.plan(words, 0, base['durationSeconds'], vocabulary, hook_end=last, skipped=skipped), clip)
+    for s in sents[1:] if overlays == 'basic' or (overlays == 'auto' and style == 'split') else []:
         n = number(s['text'])
         if n and s['start'] > last + 0.8:
-            scene = {'id': 'typing-animation', 'title': s['text'], 'keyword': content_pack.stat(s['text'])} if style == 'split' else {'id': 'keyword-pill', 'keyword': content_pack.stat(s['text'])}
-            visuals.append({'start': round(s['start'] - 0.1, 2), 'end': round(s['end'] + 0.6, 2), 'mode': 'panel' if style == 'split' else 'float', 'scene': scene})
+            figure = content_pack.stat(s['text'])
+            scene = {'id': 'typing-animation', 'title': s['text'], 'keyword': figure} if style == 'split' else {'id': 'keyword-pill', 'keyword': figure}
+            # The panel types out the whole sentence, so it opens with it. A floating figure waits until it is said:
+            # it used to open with the sentence too, seconds before the number in a long one.
+            said = next((w['start'] for w in words if w['start'] >= s['start'] - 0.01 and figure in w['text']), s['start']) if style != 'split' else s['start'] - 0.1
+            visuals.append({'start': round(said, 2), 'end': round(max(s['end'] + 0.6, said + overlay_plan.MIN_ON), 2), 'mode': 'panel' if style == 'split' else 'float', 'scene': scene})
             last = visuals[-1]['end']
     edges = [0] + [x for v in visuals for x in (v['start'], v['end'])] + [base['durationSeconds']]
     effects = [{'start': round(a, 2), 'end': round(min(b, a + 12), 2), 'type': 'push-in', 'amount': 0.08} for a, b in zip(edges[0::2], edges[1::2]) if b - a > 2.5]
     return {**base, **extra, 'visuals': visuals, 'effects': effects, **({'captionPlace': 'seam'} if style == 'split' else {}), 'showBrand': True}
+
+
+def overlay_note(tag, props, skipped=()):
+    """What was floated over one short and why, for the review page."""
+    made = overlay_plan.describe(props.get('visuals', []))
+    left = [f'{s["trigger"]} "{s["words"]}" at {s["at"]:.1f}s ({s["why"]})' for s in skipped]
+    shown = '; '.join(f'{v["scene"]["id"]} "{overlay_plan.text_of(v["scene"])}" at {v["start"]:.1f}s' for v in props.get('visuals', []) if v.get('why'))
+    return {'added': made, 'left_out': left, 'note': f'{tag}: {len(made)} overlay(s) added from what is said ({shown}).' + (f' {len(left)} more left out, listed in work/{tag}-overlays.json.' if left else '') + ' Check each against the words.'}
 
 
 def long_props(base, words, speaker):
@@ -189,16 +212,58 @@ def slots(count, start, times):
     return out
 
 
-def build_schedule(run, shorts, long_video, pack, start, times, timezone, made_with=None):
+def variant_names(tag, variations=1):
+    """{style: file stem} for one short: {None: 'short-01'}, or one name per style with --variations 3."""
+    return {s: f'{tag}-{s}' for s in variants.STYLES} if variations == 3 else {None: tag}
+
+
+def pick_variant(saved, use, why):
+    """Which style of each short is scheduled: what this run already chose, then what your results say, then energy."""
+    if saved.get('variant') in variants.STYLES:
+        return saved['variant'], list(saved.get('variant_why') or [])
+    if use.get('variant') in variants.STYLES:
+        return use['variant'], [n for n in why if n.startswith('variant:')]
+    return DEFAULT_VARIANT, []
+
+
+def shape_files(run, final, props, shapes, name, notes):
+    """The files of one finished short by shape: {'vertical': path, 'feed': path, ...}, paths relative to the run folder.
+
+    final is the leveled upload copy, so every shape carries the same sound. A shape that cannot be made cleanly is
+    left out and the reason goes in notes. Files already made are kept, so this is safe to call again.
+    """
+    files = {'vertical': Path(final).relative_to(run).as_posix()}
+    if not shapes:
+        return files
+    # A short from an older run may have no props file left: export_shapes then says so instead of cropping.
+    made = export_platforms.export_shapes(final, Path(final).parent, props if props and Path(props).is_file() else None, tuple(shapes), audio_from=final)
+    for shape in shapes:
+        if made.get(shape):
+            files[shape] = Path(made[shape]).relative_to(run).as_posix()
+    for shape, reason in made['skipped'].items():
+        notes.append(f'{name}: the {shape} shape was not made: {reason}.')
+    return files
+
+
+def build_schedule(run, shorts, long_video, pack, start, times, timezone, made_with=None, post_all=False):
+    """Every post with its words, files and date. A short made in three styles gives three posts in one group:
+    the chosen style is scheduled, the other two wait as alternates (include false) unless post_all is set."""
     posts = []
     def add(kind, name, text, media, platforms, **extra):
         posts.append({'id': f'{kind}-{name}', 'kind': kind, 'include': True, 'text': text, 'media': media, 'platforms': platforms, **extra})
     cards = pack and run / 'cards' / pack['template']
     quotes = [(i, q) for i, q in enumerate(pack['quotes'], 1)] if pack else []
-    order = []
+    order, queue_s, spare = [], [], []
     if long_video:
         order.append(('long', '01', caption(long_video['text'], 900), [long_video['file']], ['youtube'], {'title': title(long_video['text']), 'video': 'long', 'seconds': long_video.get('seconds')}))
-    queue_s = [('short', f'{i:02d}', caption(s['text']), [s['file']], SHORT_ON, {'title': title(s['text']), 'video': 'short', 'seconds': round(s['end'] - s['start'], 1)}) for i, s in enumerate(shorts, 1)]
+    for i, s in enumerate(shorts, 1):
+        common = {'title': title(s['text']), 'video': 'short', 'seconds': round(s['end'] - s['start'], 1)}
+        if not s.get('variants'):
+            queue_s.append(('short', f'{i:02d}', caption(s['text']), [s['file']], SHORT_ON, {**common, 'files': s.get('files') or {'vertical': s['file']}}))
+            continue
+        for style, v in s['variants'].items():
+            entry = ('short', f'{i:02d}-{style}', caption(s['text']), [v['file']], SHORT_ON, {**common, 'files': v.get('files') or {'vertical': v['file']}, 'variant': style, 'group': f'short-{i:02d}', 'alternate': style != s['variant']})
+            (queue_s if style == s['variant'] else spare).append(entry)
     queue_q = [('quote', f'{i:02d}', q['text'], [(cards / f'quote-{i:02d}.png').relative_to(run).as_posix()], IMAGE_ON, {}) for i, q in quotes]
     if pack and pack['carousel']:
         pages = len(pack['carousel']) + (1 if pack.get('cta') else 0)
@@ -209,8 +274,14 @@ def build_schedule(run, shorts, long_video, pack, start, times, timezone, made_w
             order.append(queue_s.pop(0))
         if queue_q:
             order.append(queue_q.pop(0))
-    for (kind, name, text, media, platforms, extra), when in zip(order, slots(len(order), start, times)):
-        add(kind, name, text, media, platforms, when=when, **extra)
+    when = slots(len(order) + len(spare), start, times)
+    for (kind, name, text, media, platforms, extra), at in zip(order, when):
+        add(kind, name, text, media, platforms, when=at, **extra)
+    # The other styles: on the next free slots when every style is posted, else kept out with the date of the one that is scheduled.
+    chosen = {p['group']: p['when'] for p in posts if p.get('group')}
+    for (kind, name, text, media, platforms, extra), at in zip(spare, when[len(order):]):
+        add(kind, name, text, media, platforms, when=at if post_all else chosen[extra['group']], **extra)
+        posts[-1]['include'] = bool(post_all)
     return {'approved': False, 'timezone': timezone, 'made_with': made_with or {}, 'note': 'Review every post. Set approved to true only when the words, media and dates are right.', 'posts': posts}
 
 
@@ -238,18 +309,26 @@ def review_page(run, schedule, report):
     (run / 'index.html').write_text(page.replace('RUN_DATA', json.dumps({'schedule': schedule, 'report': report}).replace('<', r'\u003c')).replace('RUN_NAME', html.escape(run.name)), encoding='utf-8')
 
 
-def main(argv=None):
+def parser():
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0], formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
     p.add_argument('video'); p.add_argument('--name', help='Folder name under out/runs. Default: the file name.')
     p.add_argument('--speaker', default=''); p.add_argument('--shorts', type=int, default=3)
     p.add_argument('--template', choices=LOOKS, help='Look of the carousel and quote cards. Default: bold, or what your results say works best')
     p.add_argument('--style', choices=['overlay', 'split'], help='Shorts: graphics floating over you (overlay) or in a panel above you (split). Default: overlay, or what your results say works best')
+    p.add_argument('--overlays', choices=['auto', 'basic', 'off'], default='auto', help='Graphics over the speaker in shorts: auto picks from what is said (numbers, reviews, steps, timelines, messages), basic shows only spoken money and percent figures, off shows none')
+    p.add_argument('--shapes', nargs='*', default=[], choices=SHAPES, help='Other shapes of each short, on top of vertical: feed (4:5), square (1:1), wide (16:9, widescreen footage only). Default: none. feed and square share one more render per short, wide adds another')
+    p.add_argument('--variations', type=int, choices=[1, 3], default=1, help='3 makes each short in three styles (educational, energy, premium): same cut, same words, about three times the render time. One style is scheduled and the other two wait on the review page. Default: 1')
+    p.add_argument('--post-all', action='store_true', help='With --variations 3: schedule all three styles of each short, on different days, and make --shapes for all of them')
     p.add_argument('--skip', nargs='*', default=[], choices=['cuts', 'shorts', 'long', 'cards'], help='Parts to leave out')
     p.add_argument('--start', help='First posting day, YYYY-MM-DD. Default: tomorrow.')
     p.add_argument('--times', nargs='+', help='Posting times each day, 24 hour. Default: 12:15, or the hour your results say works best')
     p.add_argument('--no-learn', action='store_true', help='Ignore learn/learned.json and use the plain defaults')
     p.add_argument('--timezone', default='America/New_York'); p.add_argument('--model', help='Transcription model, passed to transcribe.py')
-    a = p.parse_args(argv)
+    return p
+
+
+def main(argv=None):
+    a = parser().parse_args(argv)
     source = Path(a.video).resolve()
     if not source.is_file():
         raise SystemExit(f'No such file: {a.video}')
@@ -264,9 +343,14 @@ def main(argv=None):
     browser = ['--browser-executable=' + os.environ['REMOTION_BROWSER_EXECUTABLE']] if os.environ.get('REMOTION_BROWSER_EXECUTABLE') else []
     report = {'source': source.name, 'notes': []}
     # Defaults come from your own results when there are enough of them (see learn.py). Anything you pass wins.
-    use, why = ({}, []) if a.no_learn else learn.advice({'look': LOOKS, 'style': ['overlay', 'split']}, len({r['run'] for r in learn.rows('posts.jsonl')} - {name}))
-    chosen, why = settle({'template': a.template, 'style': a.style, 'times': a.times}, load(work / 'choices.json') if (work / 'choices.json').exists() else {}, use, why)
+    options = {'look': LOOKS, 'style': ['overlay', 'split'], **({'variant': variants.STYLES} if a.variations == 3 else {})}
+    use, advised = ({}, []) if a.no_learn else learn.advice(options, len({r['run'] for r in learn.rows('posts.jsonl')} - {name}))
+    saved = load(work / 'choices.json') if (work / 'choices.json').exists() else {}
+    chosen, why = settle({'template': a.template, 'style': a.style, 'times': a.times}, saved, use, advised)
     a.template, a.style, a.times = chosen['template'], chosen['style'], chosen['times']
+    if a.variations == 3:
+        chosen['variant'], chosen['variant_why'] = pick_variant(saved, use, advised)
+        why = why + chosen['variant_why']
     save(work / 'choices.json', chosen)
     report['learned'] = why
     say = lambda msg: print(f'[{name}] {msg}', flush=True)
@@ -319,12 +403,14 @@ def main(argv=None):
         clips = load(work / 'clips.json')
         if not clips:
             report['notes'].append('No section stood on its own well enough for a short. Pick one by hand with clip_candidates.py.')
+        styles = list(variant_names('x', a.variations))
         for i, c in enumerate(clips, 1):
             tag = f'short-{i:02d}'
-            final = run / 'shorts' / f'{tag}-instagram.mp4'
+            names = variant_names(tag, a.variations)
+            finals = {s: run / 'shorts' / f'{n}-instagram.mp4' for s, n in names.items()}
             start, end = max(0, c['start'] - 0.12), min(duration, c['end'] + 0.35)
             part = [{**w, 'start': round(w['start'] - start, 3), 'end': round(w['end'] - start, 3)} for w in words if w['start'] >= c['start'] - 0.01 and w['end'] <= c['end'] + 0.01]
-            if not final.exists():
+            if not all(f.exists() for f in finals.values()):
                 say(f'Short {i} of {len(clips)}: "{c["opening"]["text"][:60]}"')
                 clip = pub / f'{tag}.mp4'
                 sh('ffmpeg', '-v', 'error', '-y', '-ss', start, '-i', edited, '-t', end - start, '-c:v', 'libx264', '-crf', '17', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '256k', clip)
@@ -335,15 +421,39 @@ def main(argv=None):
                 except subprocess.CalledProcessError:
                     report['notes'].append(f'{tag}: no face was found, so the picture is centered. Check the framing.')
                 py('prepare_short.py', clip, work / f'{tag}.json', brand, work / f'{tag}-base.json', '--layout', 'split' if a.style == 'split' else 'full', *focus)
-                save(work / f'{tag}-props.json', short_props(load(work / f'{tag}-base.json'), part, a.speaker, a.style))
-                sh('npx', 'remotion', 'render', 'src/index.tsx', 'Short', work / f'{tag}.mp4', f'--props={work / f"{tag}-props.json"}', '--crf=17', f'--concurrency={cores}', '--overwrite', '--log=error', *browser)
-                shutil.rmtree(work / f'{tag}-upload', ignore_errors=True)
-                py('export_platforms.py', work / f'{tag}.mp4', work / f'{tag}-upload')
-                (run / 'shorts').mkdir(exist_ok=True)
-                for f in (work / f'{tag}-upload').iterdir():
-                    shutil.move(str(f), run / 'shorts' / f.name)
-                (work / f'{tag}.mp4').unlink()
-            shorts.append({'file': final.relative_to(run).as_posix(), 'text': ' '.join(w['text'] for w in part), 'start': c['start'], 'end': c['end'], 'hook_score': c['opening']['score']})
+                planned = {}
+                for s, n in names.items():
+                    if finals[s].exists():
+                        continue  # made before a stop
+                    # Every style gets the same hook and overlays. Only educational keeps the split panel, as its preset does.
+                    kind = 'split' if a.style == 'split' and s in (None, 'educational') else 'overlay'
+                    if kind not in planned:
+                        left = []
+                        planned[kind] = short_props(load(work / f'{tag}-base.json'), part, a.speaker, kind, a.overlays, vocabulary, clip, left)
+                        if kind == 'overlay' or not s:
+                            save(work / f'{tag}-overlays.json', overlay_note(tag, planned[kind], left))
+                    save(work / f'{n}-props.json', variants.preset(planned[kind], s) if s else planned[kind])
+                    if s:
+                        say(f'Short {i} of {len(clips)}, {s} style')
+                    sh('npx', 'remotion', 'render', 'src/index.tsx', 'Short', work / f'{n}.mp4', f'--props={work / f"{n}-props.json"}', '--crf=17', f'--concurrency={cores}', '--overwrite', '--log=error', *browser)
+                    shutil.rmtree(work / f'{n}-upload', ignore_errors=True)
+                    py('export_platforms.py', work / f'{n}.mp4', work / f'{n}-upload')
+                    (run / 'shorts').mkdir(exist_ok=True)
+                    for f in sorted((work / f'{n}-upload').iterdir(), key=lambda f: f.name.endswith('-instagram.mp4')):  # the file that marks the short as done goes last
+                        shutil.move(str(f), run / 'shorts' / f.name)
+                    (work / f'{n}.mp4').unlink()
+            if (work / f'{tag}-overlays.json').exists() and load(work / f'{tag}-overlays.json')['added']:
+                report.setdefault('overlays', {})[tag] = load(work / f'{tag}-overlays.json')
+                report['notes'].append(report['overlays'][tag]['note'])
+            # Other shapes, only for what is scheduled: the one short, the chosen style, or every style with --post-all.
+            pick = chosen.get('variant') if a.variations == 3 else None
+            files = {s: shape_files(run, finals[s], work / f'{names[s]}-props.json', a.shapes if a.post_all or s == pick else [], names[s], report['notes']) for s in styles}
+            if a.shapes and any(len(f) > 1 for f in files.values()):
+                report.setdefault('shapes', {})[tag] = files[pick]
+            short = {'file': files[pick]['vertical'], 'files': files[pick], 'text': ' '.join(w['text'] for w in part), 'start': c['start'], 'end': c['end'], 'hook_score': c['opening']['score']}
+            if a.variations == 3:
+                short.update(variant=pick, variants={s: {'file': files[s]['vertical'], 'files': files[s]} for s in styles})
+            shorts.append(short)
 
     # 5. Full video
     long_video = None
@@ -380,11 +490,11 @@ def main(argv=None):
         schedule = load(run / 'schedule.json')
         say('schedule.json is already approved, so it was left as it is')
     else:
-        schedule = build_schedule(run, shorts, long_video, pack, start, a.times, a.timezone, {'template': pack['template'] if pack else a.template, 'style': a.style})
+        schedule = build_schedule(run, shorts, long_video, pack, start, a.times, a.timezone, {'template': pack['template'] if pack else a.template, 'style': a.style, **({'variations': 3} if a.variations == 3 else {})}, a.post_all)
         save(run / 'schedule.json', schedule)
     review_page(run, schedule, report)
     save(work / 'report.json', report)
-    say(f'Done: {len(shorts)} shorts, {"1 full video, " if long_video else ""}{len(pack["quotes"]) if pack else 0} quote cards, {"1 carousel, " if pack else ""}{len(schedule["posts"])} posts planned.')
+    say(f'Done: {len(shorts)} shorts, {"1 full video, " if long_video else ""}{len(pack["quotes"]) if pack else 0} quote cards, {"1 carousel, " if pack else ""}{sum(p.get("include") is not False for p in schedule["posts"])} posts planned.')
     say(f'Open {(run / "index.html").relative_to(ROOT)} to review. Nothing has been posted.')
     for n in report['notes']:
         say('Note: ' + n)

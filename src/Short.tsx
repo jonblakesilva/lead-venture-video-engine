@@ -3,6 +3,7 @@ import {AbsoluteFill, Audio, Sequence, interpolate, staticFile, useCurrentFrame,
 import {BrandContext, BrandInput, resolveBrand, useBrand} from './brand';
 import {CaptionStyle, Captions, Word, groupWords} from './Captions';
 import {ensureFonts} from './fonts';
+import {HOOK, hookFit} from './hookFit';
 import {Logo} from './Logo';
 import {Music} from './Music';
 import {StageSize, clamp, inOut} from './motion';
@@ -84,9 +85,11 @@ const Hook: React.FC<{text: string}> = ({text}) => {
   const {width, height} = useVideoConfig();
   const u = Math.min(width, height) / 1080;
   const p = inOut(f, 0, 8);
+  // Long titles get smaller type so they stay at most 3 lines (2 in a wide frame) and off the face. See hookFit.ts.
+  const {size} = hookFit(text, width, height);
   return (
-    <div style={{position: 'absolute', left: width * 0.08, right: width * 0.08, top: height * (height > width ? 0.14 : 0.08), textAlign: 'center', fontFamily: b.font}}>
-      <span style={{display: 'inline-block', background: b.foreground, color: b.background, fontSize: 62 * u, fontWeight: 900, lineHeight: 1.15, padding: `${16 * u}px ${30 * u}px`, borderRadius: 20 * u, transform: `scale(${0.85 + 0.15 * p}) rotate(-1.5deg)`, opacity: p, boxShadow: '0 16px 40px rgba(0,0,0,.4)'}}>{text}</span>
+    <div style={{position: 'absolute', left: width * HOOK.side, right: width * HOOK.side, top: height * (height > width ? 0.14 : 0.16), textAlign: 'center', fontFamily: b.font}}>
+      <span style={{display: 'inline-block', background: b.foreground, color: b.background, fontSize: size, fontWeight: 900, lineHeight: HOOK.lineHeight, padding: `${HOOK.padY * u}px ${HOOK.pad * u}px`, borderRadius: 20 * u, transform: `scale(${0.85 + 0.15 * p}) rotate(-1.5deg)`, opacity: p, boxShadow: '0 16px 40px rgba(0,0,0,.4)'}}>{text}</span>
     </div>
   );
 };

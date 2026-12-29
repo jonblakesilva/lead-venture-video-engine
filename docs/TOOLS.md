@@ -46,9 +46,12 @@ Two people built parts of this, so a few jobs have two tools. Start with the fir
 | Check clip endings on export | `python scripts/export_clips.py ... --transcript transcript.json` |
 | Fix a recording whose volume drops partway | `python scripts/level_speech.py clip.mp4 transcript.json leveled.mp4` (run it before cutting) |
 | Everything from one recording | `python scripts/run.py footage.mp4 --speaker "Your name"`, then open `out/runs/<name>/index.html` |
+| Graphics floated over a short, from the words | On by default in run.py (`--overlays auto`). `--overlays basic` shows spoken money and percent figures only, `--overlays off` shows none. What was added and why is in `work/short-NN-overlays.json` |
+| Each short in other shapes too | `python scripts/run.py footage.mp4 --shapes feed square wide` (4:5, 1:1, 16:9). Feed and square share one more render per short, wide adds another. Each platform is sent the shape that fits it |
+| Each short in three styles | `python scripts/run.py footage.mp4 --variations 3` (educational, energy, premium). About three times the render time. One is scheduled; switch or post all three on the review page, or pass `--post-all` |
 | Send an approved schedule to HighLevel | `python scripts/social_drafts.py plan out/runs/<name>/schedule.json --send` (add `--schedule` to schedule instead of saving drafts) |
 | Quote cards and a carousel from one recording | `python scripts/content_pack.py public/edited.mp4 transcript.json out/pack --speaker "Your name"`, edit `out/pack/plan.json`, then run it again with `--check` |
-| Copies for each platform | `python scripts/export_platforms.py out/short.mp4 out/upload` |
+| Copies for each platform | `python scripts/export_platforms.py out/short.mp4 out/upload` (add `--shape feed square wide --props short-props.json` for other shapes of one short) |
 | Save posts as HighLevel drafts | `python scripts/social_drafts.py draft out/content/content.json --account linkedin=ID` (add `--send`) |
 | Check this computer is ready | `python scripts/doctor.py` |
 | Do it all in a browser page | `python scripts/app.py --open` |

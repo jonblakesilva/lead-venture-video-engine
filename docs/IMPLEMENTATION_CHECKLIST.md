@@ -55,5 +55,11 @@
 - [x] Logo from the website (public/brand/logo.webp), used on videos, outros and cards
 - [x] Quote cards and a carousel from one recording (content_pack.py), run on the real 3:55 talk. The automatic picks were rough, so the final lines were chosen by an AI agent.
 - [x] Connect card in the app with the key kept outside the repo; account picker; setup check; double-click start files; editor guide and slash commands
+- [x] Floating graphics chosen from the spoken words (overlay_plan.py, `run.py --overlays auto|basic|off`)
+- [x] Hook title sized to fit: at most 3 lines tall, 2 lines wide (src/hookFit.ts). Checked by eye on one real short in 4:5 and 16:9.
+- [x] Other shapes in the one command (`run.py --shapes feed square wide`), listed per post as `files`, and each platform sent its best shape. Sending was tested with stand-ins only, not against the live planner.
+- [x] Three styles of each short (`run.py --variations 3`), one scheduled, switch or post all three on the review page, style recorded for the learner. The full pipeline with these flags is tested with the render stood in for. One real short was rendered in the energy style and checked by eye.
+- [ ] `--shapes` and `--variations 3` run end to end on real footage with real renders
+- [ ] Review page style picker tried by hand in a browser
 - [ ] Start files run on a real Mac and a real Windows computer
 - [ ] Connect card tried with a live key

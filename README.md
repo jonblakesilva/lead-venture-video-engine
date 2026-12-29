@@ -8,7 +8,7 @@
 
 **Drop in one video of you talking. Get shorts, a carousel, quote cards and a posting schedule. You approve. Then it sends to every platform.**
 
-![Status](https://img.shields.io/badge/status-beta-orange) ![Tests](https://img.shields.io/badge/tests-226%20passing-brightgreen) ![Looks](https://img.shields.io/badge/card%20looks-11-blue) ![Scenes](https://img.shields.io/badge/scenes-53-purple) ![Runs](https://img.shields.io/badge/runs-on%20your%20computer-black)
+![Status](https://img.shields.io/badge/status-beta-orange) ![Tests](https://img.shields.io/badge/tests-286%20passing-brightgreen) ![Looks](https://img.shields.io/badge/card%20looks-11-blue) ![Scenes](https://img.shields.io/badge/scenes-53-purple) ![Runs](https://img.shields.io/badge/runs-on%20your%20computer-black)
 
 [Start in 2 minutes](#start-in-2-minutes) · [What you get](#what-you-get-from-one-video) · [The app](#the-app-no-terminal) · [Connect and send](#connect-and-send) · [Honest status](#honest-status)
 
@@ -114,7 +114,10 @@ flowchart LR
 
 | You get | Details |
 | --- | --- |
-| **Shorts** | Vertical 1080×1920. Word-by-word captions that stay off your mouth. A hook title. Floating graphics when you say a number. Your logo. Separate files for YouTube, TikTok and Instagram. |
+| **Shorts** | Vertical 1080×1920. Word-by-word captions that stay off your mouth. A hook title. Your logo. Separate files for YouTube, TikTok and Instagram. |
+| **Floating graphics from what you say** | Mention reviews and the stars appear. Say a dollar figure and it pops. Say "texts back missed calls" and a message bubble shows it. Every word and number shown is one you said. |
+| **More shapes** (optional) | 4:5 for the feed, square, and widescreen. Each platform gets its best shape on its own: Facebook and LinkedIn get 4:5, Instagram, TikTok and YouTube get vertical. |
+| **3 styles of each short** (optional) | Educational, energy and premium. Same cut, same words, different feel. Post one and keep two as alternates, or post all three on different days. |
 | **Full video** | Widescreen talks get the cleaned-up full version with graphics cards. |
 | **Carousel** | 7 pages from one clear section of your talk, with a cover and a follow page. |
 | **Quote cards** | Your strongest lines, one per card. |
@@ -179,7 +182,7 @@ Setting `HIGHLEVEL_TOKEN`, `HIGHLEVEL_LOCATION_ID` and `HIGHLEVEL_USER_ID` in yo
 
 | Post | Instagram | Facebook | TikTok | YouTube | LinkedIn | Google |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: |
-| Shorts | ✓ | ✓ | ✓ | ✓ | optional | |
+| Shorts | ✓ vertical | ✓ 4:5 if made | ✓ vertical | ✓ vertical | optional, 4:5 if made | |
 | Carousel and quote cards | ✓ | ✓ | | | ✓ | optional |
 
 Change any post's platforms on the review page.
@@ -214,7 +217,7 @@ Every look has your logo on each page and a follow button on the last. The accen
 
 <img src="docs/media/scenes.gif" alt="A grid cycling through all 53 scenes: review counters, return on investment cards, timelines, message threads, price cards and more" width="100%">
 
-Scenes are ready-made graphics for videos. Eleven of them float over you while you talk: a number that pops when you say it, a keyword pill, review stars, a price slash, a filling calendar, a progress row.
+Scenes are ready-made graphics for videos. Eleven of them float over you while you talk, and the run picks them from your own words: a number that pops when you say it, review stars when you mention reviews, a message bubble, a timeline, a price slash, a filling calendar, a progress row.
 
 | Group | Examples |
 | --- | --- |
@@ -319,6 +322,9 @@ Full guide: [docs/EDITORS.md](docs/EDITORS.md).
 | Same, but skip the slow full video | add `--skip long` |
 | Choose a look | add `--template frame` |
 | Choose how many shorts | add `--shorts 4` |
+| Also make feed, square or widescreen versions | add `--shapes feed square wide` |
+| Make 3 styles of each short | add `--variations 3` |
+| Floating graphics: from speech, numbers only, or none | add `--overlays auto`, `basic` or `off` |
 | Choose posting times | add `--times 08:15 17:30 --timezone America/New_York` |
 | See what would be sent | `python scripts/social_drafts.py plan out/runs/NAME/schedule.json` |
 | Save drafts | add `--send` |
@@ -370,12 +376,14 @@ Every other tool, one per line: [docs/TOOLS.md](docs/TOOLS.md).
 
 | Area | Status |
 | --- | --- |
-| Automated tests | 226 passing, plus a slow end-to-end suite |
+| Automated tests | 286 passing, plus a slow end-to-end suite |
 | Real phone video (2:30) to finished short | Done, December 2026 |
 | Real widescreen talk (3:55) through review, shorts, cards and schedule | Done |
 | Caption name fixes and clip picker on real footage | Done |
 | Account list read from a real account | Done |
 | One text-only draft saved to a real account | Done |
+| Floating graphics from speech, 4:5 and widescreen shapes, energy style | One real short of each rendered and checked frame by frame |
+| **Full run with extra shapes and 3 styles together** | **Tested with stand-ins only, not on real footage end to end** |
 | **The app: real upload, real run, real send** | **Not clicked through by a person yet** |
 | **Connect card against a live key** | **Not tested live** |
 | **Drafts with video or images sent for real** | **Not yet** |
@@ -393,6 +401,11 @@ A person should still watch every video with sound before posting. The automatic
 <details>
 <summary><b>Does it post on its own?</b></summary>
 No. Every schedule starts unapproved. You approve on the review page, then press a button. Scheduling asks you to type SCHEDULE.
+</details>
+
+<details>
+<summary><b>Does it cut the video for every platform?</b></summary>
+Yes. Vertical for Reels, TikTok and Shorts by default. Tick 4:5, square or widescreen and each platform gets its best shape. Each extra shape adds a render per short, so it takes longer.
 </details>
 
 <details>

@@ -25,6 +25,11 @@ footer{position:fixed;left:0;right:0;bottom:0;background:#13151d;border-top:1px 
 footer div{width:min(94%,1080px);margin:auto;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 #approve{background:#f97316;border-color:#f97316;color:#13151d;font-weight:700}
 small{color:#c3cad8}
+article.styles{grid-template-columns:1fr}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,220px));gap:14px}
+.three .spare video{opacity:.6}
+label.pick{display:flex;gap:8px;align-items:center;font-weight:600;margin:10px 0 0;cursor:pointer}
+label.pick input{width:20px;height:20px;accent-color:#f97316}
 @media(max-width:720px){article{grid-template-columns:1fr}}
 </style>
 <main>
@@ -34,6 +39,43 @@ small{color:#c3cad8}
 <div id="posts"></div>
 </main>
 <footer><div><small id="count"></small><span class="row"><button id="draft">Save without approving</button><button id="approve">Approve and save schedule.json</button></span></div></footer>
+<script id="model">
+/* A short made in three styles is three posts with the same "group". One is scheduled; the others have "alternate": true and
+   wait with "include": false. These functions only change the schedule data, so tests/test_run.py can run them without a browser. */
+const model={
+  groups:s=>[...new Set(s.posts.filter(p=>p.group).map(p=>p.group))],
+  of:(s,g)=>s.posts.filter(p=>p.group===g),
+  main:(s,g)=>model.of(s,g).find(p=>!p.alternate)||model.of(s,g)[0],
+  all:(s,g)=>model.of(s,g).every(p=>p.include!==false),
+  /* The day after the last included post, at the given time of day. */
+  nextFree:(s,clock)=>{
+    const days=s.posts.filter(p=>p.include!==false&&/^\d{4}-\d\d-\d\d/.test(p.when||'')).map(p=>p.when.slice(0,10)).sort()
+    const [y,m,d]=(days.pop()||new Date().toISOString().slice(0,10)).split('-').map(Number)
+    return new Date(Date.UTC(y,m-1,d+1)).toISOString().slice(0,10)+'T'+clock
+  },
+  /* Schedule another style instead. It takes the date of the one it replaces. */
+  choose:(s,g,variant)=>{
+    const was=model.main(s,g), next=model.of(s,g).find(p=>p.variant===variant)
+    if(!next||next===was)return
+    const every=model.all(s,g), on=was.include!==false
+    ;[was.when,next.when]=[next.when,was.when]
+    next.alternate=false;was.alternate=true
+    next.include=on;was.include=on&&every
+    if(!every)was.when=next.when
+  },
+  /* Post all three: the two alternates go on the next free days. Off: only the chosen one is posted. */
+  postAll:(s,g,on)=>{
+    const main=model.main(s,g), clock=(main.when||'T12:15').slice(11)||'12:15'
+    for(const p of model.of(s,g)){
+      if(p===main)continue
+      if(on&&main.include!==false){p.include=true;p.when='';p.when=model.nextFree(s,clock)}
+      else{p.include=false;p.when=main.when}
+    }
+  },
+  /* Words and platforms are shared by every style of one short. */
+  share:(s,g,field,value)=>{for(const p of model.of(s,g))p[field]=Array.isArray(value)?[...value]:value},
+}
+</script>
 <script>
 const data=RUN_DATA, s=data.schedule, $=q=>document.querySelector(q)
 const el=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n}
@@ -42,20 +84,49 @@ for(const n of data.report.learned||[])$('#notes').append(el('div',{className:'n
 const cuts=data.report.cuts||[]
 if(cuts.length)$('#notes').append(el('div',{className:'note',textContent:'Words removed automatically: '+cuts.map(c=>'"'+c.text+'"').join(', ')+'. Listen for these in the videos.'}))
 const ALL=['instagram','facebook','tiktok','youtube','linkedin','google']
-s.posts.forEach((p,i)=>{
-  const media=p.media[0].endsWith('.mp4')?el('video',{src:p.media[0],controls:true,playsInline:true,preload:'metadata'}):el('div',{className:'strip'},...p.media.map(m=>el('img',{src:m,alt:p.kind+' image',loading:'lazy'})))
-  const text=el('textarea',{value:p.text,id:'t'+i});text.oninput=()=>{p.text=text.value}
+const SHAPE={feed:'4:5 for the feed',square:'square',wide:'widescreen'}
+const isVideo=p=>p.media[0].endsWith('.mp4')
+const player=p=>el('video',{src:p.media[0],controls:true,playsInline:true,preload:'metadata'})
+const shapes=p=>{const more=Object.keys(p.files||{}).filter(k=>SHAPE[k]);return more.length?el('small',{textContent:'Also made: '+more.map(k=>SHAPE[k]).join(', ')+'. Each platform gets the shape that fits it best.'}):''}
+const count=()=>{const on=s.posts.filter(p=>p.include!==false).length, back=s.posts.filter(p=>p.include===false&&p.alternate).length;$('#count').textContent=on+' of '+(s.posts.length-back)+' posts included'+(back?'. '+back+' other styles kept back':'')}
+/* Words, date, platforms and the include switch for one post. peers are other posts that share its words and platforms. */
+const fields=(p,i,set,title)=>{
+  const text=el('textarea',{value:p.text,id:'t'+i});text.oninput=()=>set('text',text.value)
   const when=el('input',{type:'datetime-local',value:p.when,id:'w'+i});when.oninput=()=>{p.when=when.value}
-  const chips=el('div',{className:'row'},...ALL.filter(x=>p.platforms.includes(x)||(!p.media[0].endsWith('.mp4')?!['tiktok','youtube'].includes(x):x!=='google')).map(x=>{
+  const chips=el('div',{className:'row'},...ALL.filter(x=>p.platforms.includes(x)||(!isVideo(p)?!['tiktok','youtube'].includes(x):x!=='google')).map(x=>{
     const b=el('button',{textContent:x});b.setAttribute('aria-pressed',p.platforms.includes(x))
-    b.onclick=()=>{p.platforms=p.platforms.includes(x)?p.platforms.filter(y=>y!==x):[...p.platforms,x];b.setAttribute('aria-pressed',p.platforms.includes(x))};return b}))
+    b.onclick=()=>{set('platforms',p.platforms.includes(x)?p.platforms.filter(y=>y!==x):[...p.platforms,x]);b.setAttribute('aria-pressed',p.platforms.includes(x))};return b}))
   const use=el('button',{textContent:'Include this post'});use.setAttribute('aria-pressed',p.include!==false)
-  const card=el('article',{},el('div',{},media,p.media.length>1?el('small',{textContent:p.media.length+' images. Swipe to see them all.'}):''),
-    el('div',{},el('h2',{textContent:p.id}),el('label',{htmlFor:'t'+i,textContent:'Post text'}),text,el('label',{htmlFor:'w'+i,textContent:'Date and time ('+s.timezone+')'}),when,el('label',{textContent:'Post to'}),chips,el('p',{},use)))
-  use.onclick=()=>{p.include=p.include===false;use.setAttribute('aria-pressed',p.include!==false);card.classList.toggle('off',p.include===false);count()}
+  const box=el('div',{},el('h2',{textContent:title}),el('label',{htmlFor:'t'+i,textContent:'Post text'}),text,el('label',{htmlFor:'w'+i,textContent:'Date and time ('+s.timezone+')'}),when,el('label',{textContent:'Post to'}),chips,el('p',{},use))
+  return {box,use,when}
+}
+const done=new Set()
+s.posts.forEach((p,i)=>{
+  if(p.group){
+    if(done.has(p.group))return
+    done.add(p.group)
+    const g=p.group, card=el('article',{className:'styles'})
+    const draw=()=>{
+      const main=model.main(s,g), every=model.all(s,g)
+      const row=el('div',{className:'three'},...model.of(s,g).map(v=>{
+        const pick=el('input',{type:'radio',name:'pick-'+g,checked:v===main});pick.onchange=()=>{model.choose(s,g,v.variant);draw();count()}
+        return el('div',{className:v===main||every?'':'spare'},player(v),el('label',{className:'pick'},pick,' '+v.variant[0].toUpperCase()+v.variant.slice(1)+(v===main?' (scheduled)':every?' (also posted, '+v.when.replace('T',' ')+')':'')))}))
+      const all=el('input',{type:'checkbox',checked:every&&main.include!==false});all.onchange=()=>{model.postAll(s,g,all.checked);draw();count()}
+      const f=fields(main,i,(k,v)=>model.share(s,g,k,v),g+': 3 styles of the same short')
+      f.use.onclick=()=>{main.include=main.include===false;if(main.include===false)model.postAll(s,g,false);draw();count()}
+      card.classList.toggle('off',main.include===false)
+      card.replaceChildren(el('div',{},row,el('p',{},'Same cut and same words in three styles. Watch them, then pick the one to post. Your choice is recorded, so your results can show which style works best.'),
+        el('label',{className:'pick'},all,' Post all three on different days'),shapes(main)),f.box)
+    }
+    draw();$('#posts').append(card);return
+  }
+  const media=isVideo(p)?player(p):el('div',{className:'strip'},...p.media.map(m=>el('img',{src:m,alt:p.kind+' image',loading:'lazy'})))
+  const f=fields(p,i,(k,v)=>{p[k]=v},p.id)
+  const card=el('article',{},el('div',{},media,p.media.length>1?el('small',{textContent:p.media.length+' images. Swipe to see them all.'}):'',shapes(p)),f.box)
+  f.use.onclick=()=>{p.include=p.include===false;f.use.setAttribute('aria-pressed',p.include!==false);card.classList.toggle('off',p.include===false);count()}
+  card.classList.toggle('off',p.include===false)
   $('#posts').append(card)
 })
-const count=()=>{$('#count').textContent=s.posts.filter(p=>p.include!==false).length+' of '+s.posts.length+' posts included'}
 count()
 const save=ok=>{const a=el('a',{href:URL.createObjectURL(new Blob([JSON.stringify({...s,approved:ok},null,2)],{type:'application/json'})),download:'schedule.json'});a.click()}
 $('#draft').onclick=()=>save(false)

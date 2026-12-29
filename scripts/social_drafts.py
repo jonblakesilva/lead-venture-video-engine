@@ -12,7 +12,9 @@ A post may carry "media_url" (public https link) or "media" (local file, up to 2
 
 A schedule.json from run.py goes through `plan`. Drafts are the default. With --schedule each post
 is scheduled for its date instead, and HighLevel publishes it at that time, so the schedule must be
-approved first. Choose your accounts once with `accounts --save`.
+approved first. A short that was also made in other shapes ("files" in the schedule) goes to each
+platform in the shape that suits it: 4:5 for the Facebook feed and LinkedIn, vertical for Reels, TikTok
+and YouTube Shorts. Each platform is its own planner post, so each one carries its own file. Choose your accounts once with `accounts --save`.
 
 Usage:
   python scripts/social_drafts.py accounts
@@ -24,6 +26,8 @@ Usage:
 import re, argparse, datetime, hashlib, json, mimetypes, os, urllib.error, urllib.parse, urllib.request, uuid
 from zoneinfo import ZoneInfo
 from pathlib import Path
+
+from export_platforms import best_file
 
 BASE = 'https://services.leadconnectorhq.com'
 VERSION = '2021-07-28'
@@ -201,15 +205,34 @@ def post_payload(post, platform, account, user, media, when=None):
     return body
 
 
+def media_for(post, platform):
+    """(shape, [files]) one platform gets for a post, as paths relative to the run folder.
+
+    A short made in several shapes carries "files": {shape: path}. The platform takes the best shape that was made
+    (export_platforms.BEST_SHAPE). Anything else, and any platform with no preference, gets the post's own media.
+    """
+    files = post.get('files') if isinstance(post.get('files'), dict) else {}
+    shape, path = best_file(platform, files)
+    if path:
+        return shape, [path]
+    media = list(post.get('media', []))
+    return next((k for k, v in files.items() if [v] == media), None), media
+
+
 def plan_items(schedule, accounts, user, folder, scheduled=False, now=None):
-    """Every (post, platform) to send, with local media paths still to upload. Returns (items, skipped)."""
+    """Every (post, platform) to send, with local media paths still to upload. Returns (items, skipped).
+
+    Each item is one planner post for one account, so platforms that take different shapes of a short need no
+    splitting: each already has its own media. A file used by several platforms is uploaded once (send_plan).
+    """
     now = now or datetime.datetime.now(datetime.timezone.utc)
     items, skipped = [], []
     for post in schedule.get('posts', []):
         if post.get('include') is False or not str(post.get('text', '')).strip():
             continue
-        files = [Path(folder) / m for m in post.get('media', [])]
-        for f in files:
+        names = [Path(m).name for m in post.get('media', [])]
+        choice = {platform: media_for(post, platform) for platform in post.get('platforms', [])}
+        for f in dict.fromkeys(Path(folder) / m for m in [*post.get('media', []), *(m for _, media in choice.values() for m in media)]):
             if not f.is_file():
                 raise SystemExit(f'{post["id"]}: media file is missing: {f}')
         when = utc(post['when'], schedule.get('timezone', 'UTC')) if scheduled else None
@@ -219,13 +242,16 @@ def plan_items(schedule, accounts, user, folder, scheduled=False, now=None):
             if platform not in accounts:
                 skipped.append(f'{post["id"]}: no account chosen for {platform}')
                 continue
+            shape, media = choice[platform]
+            files = [Path(folder) / m for m in media]
             types = [{'url': str(f), 'type': mimetypes.guess_type(f.name)[0] or ''} for f in files]
             body = post_payload(post, platform, accounts[platform], user, types, when)
             if body is None:
                 skipped.append(f'{post["id"]}: {platform} cannot take this kind of post')
                 continue
-            key = hashlib.sha256(json.dumps([post['id'], platform, body['summary'], body['status'], when, [f.name for f in files]], sort_keys=True).encode()).hexdigest()[:16]
-            items.append({'post': post['id'], 'platform': platform, 'payload': body, 'when': post.get('when'), 'key': key})
+            # The key names the post's own media, not the shape picked: adding a shape later never sends a platform its post twice.
+            key = hashlib.sha256(json.dumps([post['id'], platform, body['summary'], body['status'], when, names], sort_keys=True).encode()).hexdigest()[:16]
+            items.append({'post': post['id'], 'platform': platform, 'payload': body, 'when': post.get('when'), 'key': key, 'shape': shape})
     return items, skipped
 
 
@@ -250,7 +276,7 @@ def send_plan(items, location, ledger, base=BASE):
         done[it['key']] = {'post': it['post'], 'platform': it['platform'], 'status': body['status'], 'id': post.get('_id') or post.get('id')}
         ledger.write_text(json.dumps(done, indent=2))  # after every post, so a crash never causes a duplicate
         saved += 1
-        print(f'{it["post"]} ({it["platform"]}): {"scheduled for " + it["when"] if body["status"] == "scheduled" else "draft saved"}')
+        print(f'{it["post"]} ({it["platform"]}): {"scheduled for " + it["when"] if body["status"] == "scheduled" else "draft saved"}' + (f', {it["shape"]} file' if it.get('shape') else ''))
     return saved
 
 
@@ -304,7 +330,7 @@ def main(argv=None):
         print('\n'.join(skipped))
         if not a.send:
             for it in items:
-                print(f'{it["when"] or ""}  {it["platform"]:<10} {it["post"]:<12} {len(it["payload"]["media"])} file(s)  {it["payload"]["summary"][:70]}')
+                print(f'{it["when"] or ""}  {it["platform"]:<10} {it["post"]:<12} {len(it["payload"]["media"])} file(s){" [" + it["shape"] + "]" if it.get("shape") else ""}  {it["payload"]["summary"][:70]}')
             print(f'{len(items)} post(s) ready as {"scheduled posts" if a.scheduled else "drafts"}. Nothing was sent. Add --send to save them.')
             return
         n = send_plan(items, env('HIGHLEVEL_LOCATION_ID'), Path(a.schedule).with_name('social-drafts.json'))

@@ -18,6 +18,10 @@ h3{font-size:18px;margin:0;overflow-wrap:anywhere}
 p{margin:6px 0}
 .soft{color:#4a5674;font-size:15px}
 label,legend{display:block;font-weight:600;margin:0 0 6px;padding:0}
+fieldset.also{border:1px solid #e3e6ec;border-radius:12px;padding:12px 16px 16px;margin:0;min-width:0}
+fieldset.also legend{font-weight:600;padding:0 6px}
+label.tick{display:flex;gap:10px;align-items:center;font-weight:400;margin:8px 0;min-height:32px;cursor:pointer}
+label.tick input{width:20px;height:20px;flex:none}
 .hint{display:block;font-weight:400;color:#4a5674;font-size:14px;margin-top:4px}
 input,select,button,textarea{font:inherit;color:inherit}
 input[type=text],input[type=password],input[type=date],input[type=time],select{width:100%;min-height:48px;padding:10px 12px;border:1px solid #b9c0cf;border-radius:10px;background:#fff}
@@ -178,6 +182,20 @@ footer{width:min(100% - 28px,860px);margin:0 auto 40px;color:#4a5674;font-size:1
         <option value="UTC">UTC</option>
       </select>
     </div>
+    <fieldset class="wide also">
+      <legend>Also make</legend>
+      <label class="tick"><input type="checkbox" id="mk-feed"> 4:5 for the feed</label>
+      <label class="tick"><input type="checkbox" id="mk-square"> Square</label>
+      <label class="tick"><input type="checkbox" id="mk-wide"> Widescreen (widescreen footage only)</label>
+      <label class="tick"><input type="checkbox" id="mk-three"> Make 3 styles of each short (takes about 3 times longer)</label>
+      <label for="overlays">Floating graphics</label>
+      <select id="overlays">
+        <option value="auto">From what I say</option>
+        <option value="basic">Numbers only</option>
+        <option value="off">None</option>
+      </select>
+      <span class="hint" id="timenote" role="status"></span>
+    </fieldset>
     <div class="wide">
       <label for="brand">Brand</label>
       <select id="brand" disabled></select>
@@ -295,6 +313,15 @@ const cards=new Map()
 
 /* ---- add a video */
 const ready=()=>{$('#go').disabled=!chosen||uploading}
+/* How many times each short is drawn with the choices under "Also make". 4:5 and square come from the same drawing. */
+const extras=()=>({shapes:['feed','square','wide'].filter(x=>$('#mk-'+x).checked),variations:$('#mk-three').checked?3:1,overlays:$('#overlays').value})
+const timeNote=()=>{
+  const x=extras(), more=(x.shapes.includes('feed')||x.shapes.includes('square')?1:0)+(x.shapes.includes('wide')?1:0), n=x.variations+more
+  $('#timenote').textContent=n===1?'Each short is drawn once: the vertical one. A choice above adds time.'
+    :'Each short is drawn '+n+' times instead of once, so the shorts step takes about '+n+' times longer.'+(x.variations===3&&more?' Extra shapes are made only for the style that is scheduled.':'')+(x.variations===3?' One style is scheduled. You pick on the review page.':'')
+}
+for(const id of ['mk-feed','mk-square','mk-wide','mk-three'])$('#'+id).onchange=timeNote
+timeNote()
 function upload(file){
   return new Promise((ok,bad)=>{
     const x=new XMLHttpRequest()
@@ -333,7 +360,7 @@ $('#form').onsubmit=async e=>{
   e.preventDefault()
   if(!chosen)return
   const body={file:chosen,name:$('#name').value.trim(),speaker:$('#speaker').value.trim(),shorts:+$('#shorts').value,style:$('#style').value,look:$('#look').value,
-    start:$('#start').value,times:[...$('#times').querySelectorAll('input')].map(i=>i.value).filter(Boolean),timezone:$('#zone').value}
+    ...extras(),start:$('#start').value,times:[...$('#times').querySelectorAll('input')].map(i=>i.value).filter(Boolean),timezone:$('#zone').value}
   $('#go').disabled=true;$('#gomsg').textContent='Starting...'
   try{
     const d=await post('/api/start',body)
@@ -384,7 +411,7 @@ function runCard(name){
     sum.replaceChildren(plan.summary)
     if(plan.no_account.length)sum.append(' ',el('a',{href:'#where',textContent:'Choose an account under Where posts go.'}))
     for(const p of plan.posts){
-      const li=el('li',{},el('b',{textContent:p.post}),el('span',{textContent:p.to.length?'Goes to '+p.to.map(pretty).join(', '):'Goes nowhere'}))
+      const li=el('li',{},el('b',{textContent:p.post}),el('span',{textContent:p.to.length?'Goes to '+p.to.map(x=>pretty(x)+((p.shapes||{})[x]?' ('+p.shapes[x]+')':'')).join(', '):'Goes nowhere'}))
       if(p.skipped.length)li.append(el('span',{className:'skip',textContent:'Skipped: '+p.skipped.map(x=>pretty(x.platform)+' ('+x.why+')').join(', ')}))
       list.append(li)
     }

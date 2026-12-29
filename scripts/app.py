@@ -36,8 +36,10 @@ ACCOUNT_PLATFORMS = PLATFORMS + ('pinterest',)  # shown in "Where posts go" even
 PLATFORM = re.compile(r'[a-z0-9_-]{1,30}')
 ACCOUNT_ID = re.compile(r'[^\x00-\x1f\x7f]{1,200}')
 # The lines `social_drafts.py plan` prints: one per item that is ready or sent, and one per item it skipped.
-PLAN_ITEM = re.compile(r'(?:\S+)?\s+([a-z0-9_-]+)\s+(\S+)\s+\d+ file\(s\)(?:\s|$)')
-PLAN_SENT = re.compile(r'(\S+) \(([a-z0-9_-]+)\): (?:draft saved|scheduled for .+|already sent, skipped)$')
+# A short made in several shapes names the shape each platform gets: "1 file(s) [feed]" and "draft saved, feed file".
+PLAN_ITEM = re.compile(r'(?:\S+)?\s+([a-z0-9_-]+)\s+(\S+)\s+\d+ file\(s\)(?: \[(vertical|feed|square|wide)\])?(?:\s|$)')
+PLAN_SENT = re.compile(r'(\S+) \(([a-z0-9_-]+)\): (?:draft saved|scheduled for .+?|already sent, skipped)(?:, (vertical|feed|square|wide) file)?$')
+SHAPE_NAMES = {'vertical': 'vertical', 'feed': '4:5', 'square': 'square', 'wide': 'widescreen'}
 PLAN_NO_ACCOUNT = re.compile(r'(\S+): no account chosen for ([a-z0-9_-]+)$')
 PLAN_CANNOT = re.compile(r'(\S+): ([a-z0-9_-]+) cannot take this kind of post$')
 PLANNER_ENV = ('HIGHLEVEL_TOKEN', 'HIGHLEVEL_LOCATION_ID', 'HIGHLEVEL_USER_ID')
@@ -55,6 +57,8 @@ STEPS = (
     ('cards', 'Making quote cards and the carousel', ('Quote cards',)),
     ('review', 'Building the review page', ('Done:', 'schedule.json is already approved')),
 )
+SHAPES = ('feed', 'square', 'wide')  # run.py --shapes
+OVERLAYS = ('auto', 'basic', 'off')  # run.py --overlays
 FALLBACK_LOOKS = ['bold', 'notes', 'tweet', 'photo', 'clean', 'frame', 'poster']
 
 
@@ -135,6 +139,8 @@ def plan_summary(lines, sent=False):
         if m:
             post, platform = (m.group(1), m.group(2)) if sent else (m.group(2), m.group(1))
             entry(post)['to'].append(platform)
+            if m.group(3):
+                entry(post).setdefault('shapes', {})[platform] = SHAPE_NAMES[m.group(3)]  # only posts that come in more than one shape carry this
             items += 1
             if platform not in platforms:
                 platforms.append(platform)
@@ -177,7 +183,7 @@ class Workspace:
         self.token = secrets.token_urlsafe(24)
         self.lock = threading.Lock()
         self.jobs, self.tasks, self.pending = [], {}, queue.Queue()
-        self.sending = False
+        self.sending, self.senders = False, []
         self.accounts_file = self.root / 'social.accounts.json'  # the file social_drafts.py reads
         self.found_file = self.out / 'accounts-found.json'  # the last list of connected accounts, so names show without asking again
         self.found = None
@@ -492,7 +498,20 @@ class Workspace:
         except Exception:
             raise Refuse(400, 'That timezone is not known. Pick one from the list.')
         cmd = [*self.tools['run'], str(video), f'--name={name}', f'--speaker={speaker}', '--shorts', str(shorts)]
+        also = data.get('shapes') or []
+        if not isinstance(also, list) or not all(isinstance(x, str) and x in SHAPES for x in also):
+            raise Refuse(400, 'Choose the extra shapes from the list.')
+        also = [x for x in SHAPES if x in also]
+        variations = data.get('variations', 1)
+        if variations not in (1, 3) or isinstance(variations, bool):
+            raise Refuse(400, 'Choose 1 or 3 styles of each short.')
+        overlays = str(data.get('overlays') or 'auto')
+        if overlays not in OVERLAYS:
+            raise Refuse(400, 'Choose the floating graphics from the list.')
         cmd += ['--style', style] if style != 'auto' else []
+        cmd += ['--shapes', *also] if also else []
+        cmd += ['--variations', '3'] if variations == 3 else []
+        cmd += ['--overlays', overlays] if overlays != 'auto' else []
         cmd += ['--template', look] if look != 'auto' else []
         cmd += ['--start', day] if day else []
         cmd += ['--times', *times] if times else []
@@ -502,7 +521,8 @@ class Workspace:
                 raise Refuse(409, 'A run with that name is already going. Wait for it, or use another name.')
             waiting = sum(j['state'] in ('queued', 'running') for j in self.jobs)
             job = {'id': len(self.jobs) + 1, 'name': name, 'file': file, 'state': 'queued', 'queued': time.time(), 'cmd': cmd,
-                   'options': {'speaker': speaker, 'shorts': shorts, 'style': style, 'look': look, 'start': day, 'times': times, 'timezone': zone}}
+                   'options': {'speaker': speaker, 'shorts': shorts, 'style': style, 'look': look, 'start': day, 'times': times, 'timezone': zone,
+                               'shapes': also, 'variations': variations, 'overlays': overlays}}
             self.jobs.append(job)
         self.pending.put(job)
         return {**self.job_view(job), 'ahead': waiting}
@@ -567,6 +587,11 @@ class Workspace:
                     if job.get('proc'):
                         self._kill(job['proc'])
         self.pending.put(None)
+        # Wait for what is still going, so nothing writes to the folder after the app has closed. A send in progress is
+        # allowed to finish (stopping it halfway could leave a post half saved). The run was just told to stop.
+        for thread in (*self.senders, self.worker):
+            if thread is not threading.current_thread():
+                thread.join(timeout=60)
 
     def job_view(self, job):
         view = {k: job.get(k) for k in ('id', 'name', 'file', 'state', 'options')}
@@ -612,7 +637,8 @@ class Workspace:
             sched = folder / 'schedule.json'
             try:
                 s = json.loads(sched.read_text(encoding='utf-8'))
-                posts = [p for p in s.get('posts', []) if isinstance(p, dict)]
+                # A short made in three styles is three posts. The styles kept back are not counted.
+                posts = [p for p in s.get('posts', []) if isinstance(p, dict) and not (p.get('alternate') is True and p.get('include') is False)]
                 item.update(approved=s.get('approved') is True, posts=len(posts), shorts=sum(p.get('kind') == 'short' for p in posts),
                             cards=sum(p.get('kind') in ('quote', 'carousel') for p in posts), stamp=sched.stat().st_mtime)
             except (OSError, ValueError, AttributeError):
@@ -648,8 +674,11 @@ class Workspace:
         for p in posts:
             was = before[p['id']]
             # The words, dates and platforms can change. The files cannot, so an edited file can never point somewhere else on this computer.
-            if p.get('media') != was.get('media') or p.get('kind') != was.get('kind'):
+            # That covers the other shapes of a short ("files") and which style of a short a post is.
+            if any(p.get(k) != was.get(k) for k in ('media', 'kind', 'files', 'variant', 'group')):
                 raise Refuse(400, f'{p["id"]}: the media files do not match this run.')
+            if not isinstance(p.get('alternate', False), bool):
+                raise Refuse(400, f'{p["id"]}: alternate must be true or false.')
             if not isinstance(p.get('text'), str) or len(p['text']) > 5000:
                 raise Refuse(400, f'{p["id"]}: the post text is missing or too long.')
             if not isinstance(p.get('platforms'), list) or not all(x in PLATFORMS for x in p['platforms']):
@@ -710,7 +739,9 @@ class Workspace:
             self.tasks[task['id']] = task
         if mode != 'preview' and not self.chosen():
             task['lines'].append('No social accounts have been chosen on this computer yet, so every post will be skipped.')
-        threading.Thread(target=self._send, args=(task, cmd), daemon=True).start()
+        sender = threading.Thread(target=self._send, args=(task, cmd), daemon=True)
+        self.senders = [t for t in self.senders if t.is_alive()] + [sender]
+        sender.start()
         return {'task': task['id']}
 
     def _send(self, task, cmd):

@@ -30,7 +30,7 @@ ALIASES = {
     'post': ['post', 'post id', 'id', 'clip'], 'run': ['run'], 'platform': ['platform', 'network', 'account type'],
     'date': ['publish time', 'published', 'date', 'video publish time', 'post time', 'created'],
 }
-DIMENSIONS = ('kind', 'look', 'style', 'hook', 'length', 'hour', 'day')
+DIMENSIONS = ('kind', 'look', 'style', 'variant', 'hook', 'length', 'hour', 'day')
 MIN_POSTS = 5      # posts needed on a choice before it can win
 MIN_VIEWS = 200    # a post with fewer views than this tells us nothing yet
 LEAD = 1.15        # a winner must beat the runner-up by 15%
@@ -79,7 +79,9 @@ def features(post, meta):
         pass
     kind = post.get('kind') or str(post['id']).rsplit('-', 1)[0]
     video = kind in ('short', 'long')
+    # variant: which of the three styles of a short was posted (run.py --variations 3). None when the short was made in one style.
     return {'kind': kind, 'look': None if video else meta.get('template'), 'style': meta.get('style') if kind == 'short' else None,
+            'variant': (post.get('variant') or None) if kind == 'short' else None,
             'hook': hook_type(post.get('title') or post.get('text') or ''), 'length': band(post.get('seconds')) if video else None, 'hour': hour, 'day': day}
 
 
@@ -221,7 +223,7 @@ def learn(min_posts=MIN_POSTS, min_views=MIN_VIEWS, write=True):
 
 
 def advice(options, runs_so_far):
-    """What run.py should use. options: {'look': [...], 'style': [...]}. Every fourth run tries the least-tested choice."""
+    """What run.py should use. options: {'look': [...], 'style': [...], 'variant': [...]}. Every fourth run tries the least-tested choice."""
     path = HOME / 'learned.json'
     if not path.exists():
         return {}, []
@@ -256,7 +258,7 @@ def advice(options, runs_so_far):
 def report():
     learned = learn()
     print(f'{learned["posts_counted"]} post result(s) with at least {MIN_VIEWS} views.\n')
-    names = {'kind': 'Kind of post', 'look': 'Carousel and quote look', 'style': 'Shorts style', 'hook': 'Opening line', 'length': 'Video length', 'hour': 'Posting hour', 'day': 'Day'}
+    names = {'kind': 'Kind of post', 'look': 'Carousel and quote look', 'style': 'Shorts style', 'variant': 'Shorts variation (educational, energy, premium)', 'hook': 'Opening line', 'length': 'Video length', 'hour': 'Posting hour', 'day': 'Day'}
     for dim in DIMENSIONS:
         table = learned['evidence'][dim]
         if not table:

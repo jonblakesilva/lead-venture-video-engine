@@ -18,12 +18,18 @@ The page only works on this computer. Other people on your network cannot open i
 
 **Turn a video into posts.** Drop a video (MP4, MOV, M4V or WEBM, up to 4 GB). It is copied to `out/uploads/`. Fill in the speaker name, how many shorts (0 to 6), the shorts style, the card look, the first posting day, the posting time and the timezone. "Let my results decide" uses what has done best for you so far. Press **Make my posts**.
 
+Under **Also make** you can ask for more from the same video. Each choice adds time, and a note under the boxes says how much.
+
+- **4:5 for the feed**, **Square**, **Widescreen**: each short in that shape too. When you send, Facebook gets the 4:5 file, LinkedIn the 4:5 or square file, and Instagram, TikTok and YouTube the vertical one. Widescreen only works when the footage is widescreen. A shape that would cover your face or cut off a graphic is skipped, and the review page says why.
+- **Make 3 styles of each short**: the same cut and words as educational, energy and premium. About three times longer. One style is scheduled. On the review page the three play side by side: pick the one to post, or tick "Post all three on different days". Extra shapes are made only for the style that is scheduled.
+- **Floating graphics**: "From what I say" adds graphics for numbers, reviews, steps and the like when you say them. "Numbers only" shows spoken money and percent figures. "None" shows no graphics.
+
 **Working on it.** Shows the steps and which one is happening now. One video is made at a time. If you add another, it waits in line. You can stop a run. If a run stops with a problem, press Make my posts again with the same video and name and it picks up where it left off. Everything the run printed is saved in `out/runs/NAME/app.log`.
 
 **Your runs.** Every folder in `out/runs`, newest first, with its date, how many shorts, card posts and posts are planned, and whether it is approved.
 
 - **Review** opens the run's review page. Fix the words, dates and platforms there. "Approve and save" writes the plan into the run. The plan before your change is kept as `schedule.prev.json`.
-- **Check what will be sent** lists the posts that would go out. It sends nothing. A one-line count comes first, like "8 posts to 4 platforms, 26 items. Skipped: tiktok (no account chosen)." Under it, each post shows the platforms it goes to and the ones it skips, and why. The tool's own lines stay below. Save as drafts and Schedule posts show the same count for what was sent.
+- **Check what will be sent** lists the posts that would go out. It sends nothing. A one-line count comes first, like "8 posts to 4 platforms, 26 items. Skipped: tiktok (no account chosen)." Under it, each post shows the platforms it goes to and the ones it skips, and why. When a short was made in more than one shape, the shape each platform gets is in brackets, like "Facebook (4:5)". The tool's own lines stay below. Save as drafts and Schedule posts show the same count for what was sent.
 - **Save as drafts** puts the posts in your social planner as drafts. Nothing goes public.
 - **Schedule posts** books each post for its date. These go public on their own, so you must type the word SCHEDULE first.
 - **Add results for this run** takes the export file (CSV) from a platform and adds the numbers to what the engine has learned.

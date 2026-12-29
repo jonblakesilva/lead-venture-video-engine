@@ -308,6 +308,40 @@ class Runs(AppCase):
         self.assertEqual(argv[1:], ['--name=auto', '--speaker=--skip cuts; rm -rf /', '--shorts', '0', '--timezone=America/Chicago'])  # one argument, never a shell string
         (self.root / 'go-auto').touch()
 
+    def test_also_make_choices_become_flags(self):
+        _, d, _ = self.start(name='more', shapes=['wide', 'feed'], variations=3, overlays='basic')
+        self.assertEqual(d['options']['shapes'], ['feed', 'wide'])
+        self.assertEqual((d['options']['variations'], d['options']['overlays']), (3, 'basic'))
+        self.wait(lambda: (self.root / 'argv-more.json').exists(), 'run to start')
+        argv = json.loads((self.root / 'argv-more.json').read_text())
+        self.assertEqual(argv[1:], ['--name=more', '--speaker=Jo Smith', '--shorts', '2', '--style', 'split', '--shapes', 'feed', 'wide', '--variations', '3', '--overlays', 'basic',
+                                    '--template', 'notes', '--times', '12:15', '18:30', '--timezone=America/Chicago'])
+        (self.root / 'go-more').touch()
+        # Every flag the page can add is one the runner knows.
+        import run as runner
+        a = runner.parser().parse_args(argv)
+        self.assertEqual((a.shapes, a.variations, a.overlays), (['feed', 'wide'], 3, 'basic'))
+        # Nothing ticked: no new flag at all, so a plain run is what it always was.
+        self.start(name='plain', shapes=[], variations=1, overlays='auto')
+        self.wait(lambda: (self.root / 'argv-plain.json').exists(), 'run to start')
+        plain = json.loads((self.root / 'argv-plain.json').read_text())
+        self.assertFalse({'--shapes', '--variations', '--overlays'} & set(plain))
+        (self.root / 'go-plain').touch()
+        self.start(name='none', overlays='off', shapes=['square'])
+        self.wait(lambda: (self.root / 'argv-none.json').exists(), 'run to start')
+        self.assertIn(' --shapes square --overlays off ', ' '.join(json.loads((self.root / 'argv-none.json').read_text())))
+        (self.root / 'go-none').touch()
+        for bad in ({'shapes': ['round']}, {'shapes': 'feed'}, {'shapes': ['feed', '--skip']}, {'shapes': [3]}, {'variations': 2}, {'variations': '3'}, {'variations': True}, {'overlays': 'lots'}, {'overlays': '--no-learn'}):
+            status, d, _ = self.start(name='bad', **bad)
+            self.assertEqual(status, 400, bad)
+
+    def test_page_offers_the_extra_shapes_styles_and_graphics(self):
+        text = self.call('/')[1].decode()
+        for words in ('Also make', '4:5 for the feed', 'Square', 'Widescreen (widescreen footage only)', 'Make 3 styles of each short (takes about 3 times longer)',
+                      'Floating graphics', 'From what I say', 'Numbers only', '>None<', 'times longer'):
+            self.assertIn(words, text)
+        self.assertNotIn('highlevel', text.lower())
+
     def test_a_failed_run_says_why(self):
         (self.root / 'fail-bad').touch(); (self.root / 'go-bad').touch()
         self.start(name='bad')
@@ -381,6 +415,31 @@ class Approve(AppCase):
         self.assertEqual((run / 'schedule.prev.json').read_text(), before)
         self.assertTrue(next(r for r in self.call('/api/state')[1]['runs'] if r['name'] == 'demo')['approved'])
 
+    def test_shapes_and_styles_can_be_chosen_but_files_cannot_be_changed(self):
+        run = self.make_run()
+        files = {'vertical': 'shorts/short-01-energy-instagram.mp4', 'feed': 'shorts/short-01-energy-feed.mp4'}
+        three = [{'id': f'short-01-{v}', 'kind': 'short', 'include': v == 'energy', 'alternate': v != 'energy', 'variant': v, 'group': 'short-01', 'text': 'Speed to lead wins the work.',
+                  'media': [f'shorts/short-01-{v}-instagram.mp4'], 'files': files if v == 'energy' else {'vertical': f'shorts/short-01-{v}-instagram.mp4'}, 'platforms': ['instagram', 'facebook'], 'when': '2031-01-07T12:15'}
+                 for v in ('energy', 'educational', 'premium')]
+        (run / 'schedule.json').write_text(json.dumps({'approved': False, 'timezone': 'America/New_York', 'posts': three + [POSTS[1]]}))
+        listed = next(r for r in self.call('/api/state')[1]['runs'] if r['name'] == 'demo')
+        self.assertEqual((listed['shorts'], listed['posts']), (1, 2), 'styles kept back are not counted as posts')
+        # What the review page does when another style is picked, and when all three are posted: only include, alternate and dates move.
+        switched = [dict(three[0], include=False, alternate=True), three[1], dict(three[2], include=True, alternate=False), POSTS[1]]
+        self.assertEqual(self.save({'approved': False, 'posts': switched})[0], 200)
+        every = [dict(three[0], include=True, when='2031-01-09T12:15'), dict(three[1], include=True, when='2031-01-10T12:15'), dict(three[2], include=True), POSTS[1]]
+        status, d, _ = self.save({'approved': True, 'posts': every})
+        self.assertEqual((status, d['posts']), (200, 4))
+        self.assertEqual(json.loads((run / 'schedule.json').read_text())['posts'][0]['files'], files)
+        self.assertEqual(next(r for r in self.call('/api/state')[1]['runs'] if r['name'] == 'demo')['shorts'], 3)
+        before = (run / 'schedule.json').read_text()
+        for change in ({'files': {**files, 'feed': '../../../secret.txt'}}, {'files': {**files, 'wide': 'shorts/short-01-energy-wide.mp4'}}, {'files': {'vertical': files['vertical']}}, {'files': None},
+                       {'media': three[1]['media']}, {'variant': 'premium'}, {'group': 'short-02'}, {'alternate': 'no'}):
+            status, d, _ = self.save({'approved': True, 'posts': [dict(every[0], **change), *every[1:]]})
+            self.assertEqual(status, 400, change)
+        self.assertEqual(self.save({'approved': True, 'posts': [dict(every[2], files=files), every[0], every[1], POSTS[1]]})[0], 400, 'one style cannot borrow the files of another')
+        self.assertEqual((run / 'schedule.json').read_text(), before)
+
     def test_a_schedule_that_does_not_match_the_run_is_refused(self):
         run = self.make_run()
         before = (run / 'schedule.json').read_text()
@@ -451,6 +510,23 @@ class Send(AppCase):
         self.assertEqual(status, 202)
         self.task(d['task'])
         self.assertEqual(self.calls(), [f'plan {run / "schedule.json"}'])
+
+
+class Closing(AppCase):
+    def test_closing_waits_for_a_send_so_nothing_is_written_afterwards(self):
+        # A send left going used to write its notes into a folder that was already being removed.
+        self.make_run(approved=True)
+        slow = self.root / 'slow_tool.py'
+        slow.write_text("import pathlib, time\ntime.sleep(0.6)\n(pathlib.Path.cwd() / 'late.txt').write_text('done')\nprint('short-01 (instagram): draft saved')\n")
+        self.ws.tools['send'] = [sys.executable, str(slow)]
+        (self.root / 'social.accounts.json').write_text(json.dumps({'instagram': 'ig-111'}))
+        status, d, _ = self.call('/api/runs/demo/send', {'mode': 'drafts'})
+        self.assertEqual(status, 202, d)
+        self.ws.stop()
+        self.assertFalse(any(t.is_alive() for t in self.ws.senders))
+        self.assertFalse(self.ws.worker.is_alive())
+        self.assertTrue((self.root / 'late.txt').exists())
+        self.assertEqual(self.ws.tasks[d['task']]['state'], 'done')
 
 
 class SendWithoutSettings(AppCase):
@@ -600,6 +676,17 @@ class PlanSummary(AppCase):
         self.assertIsNone(app.plan_summary(['The schedule is not approved.', '']))
         sent = app.plan_summary(['Short-01 (instagram): draft saved', 'Short-01 (facebook): already sent, skipped', 'Short-01: no account chosen for tiktok', '1 post(s) saved as drafts.'], sent=True)
         self.assertEqual(sent['summary'], '1 post to 2 platforms, 2 items sent or already there. Skipped: tiktok (no account chosen).')
+
+    def test_summary_says_which_shape_each_platform_gets(self):
+        lines = ['2031-01-07T12:15  instagram  short-01     1 file(s) [vertical]  Speed to lead wins.', '2031-01-07T12:15  facebook   short-01     1 file(s) [feed]  Speed to lead wins.',
+                 '2031-01-07T12:15  linkedin   short-01     1 file(s) [square]  Speed to lead wins.', '2031-01-08T12:15  instagram  quote-01     1 file(s)  [feed] is a word in this post.']
+        plan = app.plan_summary(lines)
+        self.assertEqual(plan['summary'], '2 posts to 3 platforms, 4 items.')
+        self.assertEqual(plan['posts'][0], {'post': 'short-01', 'to': ['instagram', 'facebook', 'linkedin'], 'skipped': [], 'shapes': {'instagram': 'vertical', 'facebook': '4:5', 'linkedin': 'square'}})
+        self.assertEqual(plan['posts'][1], {'post': 'quote-01', 'to': ['instagram'], 'skipped': []})
+        sent = app.plan_summary(['short-01 (facebook): draft saved, feed file', 'short-01 (instagram): scheduled for 2031-01-07T12:15, vertical file', 'short-01 (linkedin): already sent, skipped'], sent=True)
+        self.assertEqual(sent['posts'][0], {'post': 'short-01', 'to': ['facebook', 'instagram', 'linkedin'], 'skipped': [], 'shapes': {'facebook': '4:5', 'instagram': 'vertical'}})
+        self.assertEqual(sent['summary'], '1 post to 3 platforms, 3 items sent or already there.')
 
     def test_summary_reads_what_the_real_plan_command_prints(self):
         run = self.make_run()

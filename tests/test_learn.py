@@ -64,6 +64,31 @@ class Learn(unittest.TestCase):
         with self.assertRaises(ValueError):
             learn.clean(dict(run='r', post='p', platform='x', views=10, watch=140))
 
+    def test_the_style_of_a_short_is_a_dimension_of_its_own(self):
+        self.assertIn('variant', learn.DIMENSIONS)
+        short = {'id': 'short-01-premium', 'kind': 'short', 'variant': 'premium', 'when': '2027-01-04T12:15', 'seconds': 24, 'text': 'Your site is slow.'}
+        self.assertEqual(learn.features(short, {'style': 'overlay'})['variant'], 'premium')
+        self.assertIsNone(learn.features({**short, 'variant': None}, {})['variant'], 'a short made in one style has none')
+        self.assertIsNone(learn.features({'id': 'quote-01', 'kind': 'quote', 'variant': 'premium'}, {})['variant'], 'only shorts have one')
+        # Six posts each, premium well ahead: it becomes the pick, the report names it and advice hands it to run.py.
+        posts, results = [], []
+        for n in range(12):
+            style = 'premium' if n % 2 else 'energy'
+            posts.append({'run': f'r{n}', 'post': f'short-01-{style}', 'kind': 'short', 'variant': style, 'title': 'A plain line', 'text': 'A plain line'})
+            results.append(learn.clean({'run': f'r{n}', 'post': f'short-01-{style}', 'platform': 'instagram', 'views': 4000 if n % 2 else 1000, 'likes': 160 if n % 2 else 40, 'comments': 8 if n % 2 else 2, 'shares': 8 if n % 2 else 2}))
+        learn.append('posts.jsonl', posts); learn.append('results.jsonl', results)
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            learned = learn.report()
+        self.assertEqual((learned['picks']['variant']['value'], learned['picks']['variant']['over']), ('premium', 'energy'))
+        self.assertIn('Shorts variation', said.getvalue())
+        styles = ['educational', 'energy', 'premium']
+        use, why = learn.advice({'variant': styles}, 0)
+        self.assertEqual(use, {'variant': 'premium'})
+        self.assertTrue(why[0].startswith('variant: "premium" has beaten "energy"'))
+        self.assertEqual(learn.advice({'variant': styles}, 3)[0], {'variant': 'educational'}, 'every fourth run tries the style with the fewest posts')
+        self.assertEqual(learn.advice({'look': ['bold']}, 0)[0], {}, 'a run that did not ask about styles is not given one')
+
     def test_advice_survives_an_incomplete_learned_file(self):
         options = {'look': ['bold', 'frame'], 'style': ['overlay', 'split']}
         f = learn.HOME / 'learned.json'
