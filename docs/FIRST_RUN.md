@@ -2,6 +2,7 @@
 
 About 30 minutes the first time. After that it is steps 5 and 6.
 
+0. **Easiest start:** double-click `Start on Mac.command` or `Start on Windows.bat` (Linux: `./start.sh`). It does steps 1 and 3 for you.
 1. **Check the computer.** `python scripts/doctor.py`. Fix anything marked FIX. It tells you the exact command.
 2. **Open the app.** `python scripts/app.py --open`. The strip at the top shows three ticks: settings found, accounts chosen, first run reviewed.
 3. **Turn on sending, once.** In "Where posts go", use the **Connect your social planner** card: paste your Private Integration key and your Location ID, then press "Test and save". The key is checked first and kept on this computer only, never in this folder. [docs/CONNECT.md](CONNECT.md) shows where to get both, step by step.

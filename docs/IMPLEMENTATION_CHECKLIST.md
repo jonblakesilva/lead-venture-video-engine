@@ -54,3 +54,6 @@
 - [x] Brand colors matched to the website source
 - [x] Logo from the website (public/brand/logo.webp), used on videos, outros and cards
 - [x] Quote cards and a carousel from one recording (content_pack.py), run on the real 3:55 talk. The automatic picks were rough, so the final lines were chosen by an AI agent.
+- [x] Connect card in the app with the key kept outside the repo; account picker; setup check; double-click start files; editor guide and slash commands
+- [ ] Start files run on a real Mac and a real Windows computer
+- [ ] Connect card tried with a live key

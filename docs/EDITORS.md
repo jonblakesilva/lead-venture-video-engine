@@ -2,6 +2,10 @@
 
 The project works the same in every editor. Each one just reads its instructions from a different file, and they are all already here.
 
+## Easiest: no editor needed
+
+Double-click `Start on Mac.command` or `Start on Windows.bat` (Linux: `./start.sh`). It installs what is missing, checks the computer and opens the app.
+
 ## Any editor: three steps
 
 1. Open this folder.
