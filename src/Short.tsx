@@ -6,6 +6,7 @@ import {ensureFonts} from './fonts';
 import {Music} from './Music';
 import {StageSize, clamp, inOut} from './motion';
 import {Scene, SceneData} from './scenes';
+import {SpeakerEffect, speakerStyle} from './speaker';
 import {FloatingChips, FocusKey, Footage, LowerThirdBar, cropPosition, focusAt} from './scenes/speaker';
 
 export type Visual = {
@@ -33,6 +34,10 @@ export type ShortProps = {
   style?: 'educational' | 'energy' | 'premium';
   captionStyle?: CaptionStyle;
   captions?: boolean;
+  /** Crop positions from scripts/assist.py, as CSS percentages. `focus` wins when both are set. */
+  focusTrack?: {time: number; x: number}[];
+  /** Synced alternate shots with an optional one-second camera effect. Sound always comes from `video`. */
+  angles?: {start: number; end: number; video: string; focusX?: number; effect?: SpeakerEffect}[];
   effects?: Effect[];
   lowerThird?: {start: number; end: number; name: string; title?: string};
   hook?: {text: string; end: number};
@@ -86,7 +91,7 @@ const Hook: React.FC<{text: string}> = ({text}) => {
 /** Branded footage composition for vertical, square and landscape clips. */
 export const Short: React.FC<ShortProps> = (props) => {
   ensureFonts();
-  const {video, words, visuals = [], layout, focusX, focusY = 38, focus, style = 'educational', effects = [], lowerThird, hook, sfx = [], music, musicVolume = 0.2} = props;
+  const {video, words, visuals = [], layout, focusX, focusY = 38, focus, style = 'educational', effects = [], angles = [], focusTrack, lowerThird, hook, sfx = [], music, musicVolume = 0.2} = props;
   const b = resolveBrand(props.brand);
   const frame = useCurrentFrame();
   const {fps, width: w, height: h, durationInFrames} = useVideoConfig();
@@ -96,7 +101,10 @@ export const Short: React.FC<ShortProps> = (props) => {
   const mode = (v: Visual) => v.mode ?? (layout === 'split' ? 'panel' : 'full');
 
   // Camera: tracked focus, a style-specific base move and any timed effects.
-  const subject = focusAt(t, focus, focusX, focusY);
+  const angle = angles.find((a) => t >= a.start && t < a.end);
+  const subject = angle ? {x: angle.focusX ?? focusX, y: focusY} : focusAt(t, focus?.length ? focus : focusTrack?.map((k) => ({t: k.time, x: k.x, y: focusY})), focusX, focusY);
+  const shot = angle?.video ?? video;
+  const separateSound = angles.length > 0;
   const sentences = React.useMemo(() => groupWords(words, 99, 9999, 0.7), [words]);
   const idx = sentences.findIndex((s, i) => t >= s.start && (i === sentences.length - 1 || t < sentences[i + 1].start));
   let zoom = style === 'premium' ? interpolate(frame, [0, durationInFrames], [1, 1.05], clamp) : style === 'energy' ? (idx % 2 === 1 ? 1.12 : 1) + 0.02 * inOut(frame % (fps * 3), 0, fps * 3) : 1.03;
@@ -122,7 +130,7 @@ export const Short: React.FC<ShortProps> = (props) => {
   const blurred = layout === 'blur' && pipP === 0;
   const cardH = Math.min(h * 0.5, (w * 0.92 * 9) / 16);
   // Tracked keyframes are positions in the source frame; a hand-set focusX is already a crop position.
-  const f = focus && focus.length ? cropPosition(subject, props.sourceAspect, blurred ? (w * 0.92) / cardH : rect.width / Math.max(1, rect.height)) : subject;
+  const f = !angle && focus && focus.length ? cropPosition(subject, props.sourceAspect, blurred ? (w * 0.92) / cardH : rect.width / Math.max(1, rect.height)) : subject;
 
   return (
     <BrandContext.Provider value={b}>
@@ -134,14 +142,14 @@ export const Short: React.FC<ShortProps> = (props) => {
         ))}
         {blurred ? (
           <>
-            <Footage video={video} focusX={f.x} focusY={f.y} zoom={1.25} blur={40} dim={0.35} muted />
+            <Footage video={shot} focusX={f.x} focusY={f.y} zoom={1.25} blur={40} dim={0.35} muted />
             <div style={{position: 'absolute', left: w * 0.04, top: (h - cardH) / 2, width: w * 0.92, height: cardH, borderRadius: 36, overflow: 'hidden', boxShadow: '0 40px 100px rgba(0,0,0,.6)'}}>
-              <Footage video={video} focusX={f.x} focusY={f.y} zoom={zoom} />
+              <Footage video={shot} focusX={f.x} focusY={f.y} zoom={zoom} muted={separateSound} effect={angle && speakerStyle(angle.effect, t - angle.start, 1)} />
             </div>
           </>
         ) : (
           <div style={{position: 'absolute', ...rect, overflow: 'hidden', borderRadius: pipP * bubble, border: pipP > 0 ? `${6 * pipP}px solid ${b.accent}` : undefined, boxSizing: 'border-box', boxShadow: pipP > 0 ? '0 20px 60px rgba(0,0,0,.5)' : undefined}}>
-            <Footage video={video} focusX={f.x} focusY={pipP > 0 ? 30 : f.y} zoom={zoom} />
+            <Footage video={shot} focusX={f.x} focusY={pipP > 0 ? 30 : f.y} zoom={zoom} muted={separateSound} effect={angle && speakerStyle(angle.effect, t - angle.start, 1)} />
           </div>
         )}
         {layout === 'split' && (
@@ -168,6 +176,7 @@ export const Short: React.FC<ShortProps> = (props) => {
         {sfx.filter((c) => c.file).map((c, i) => (
           <Sequence key={'sfx' + i} from={sec(c.at)} layout="none"><Audio src={staticFile(c.file)} volume={Math.max(0, Math.min(1, c.volume ?? 0.5))} /></Sequence>
         ))}
+        {video && separateSound && <Audio src={staticFile(video)} />}
         {music && <Music src={music} volume={musicVolume} duck={props.musicDuck} words={words} />}
       </AbsoluteFill>
     </BrandContext.Provider>

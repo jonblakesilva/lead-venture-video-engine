@@ -1,4 +1,4 @@
-import {Word} from './Captions';
+import type {Word} from './Captions';
 
 /** Music level under speech. Adapted from cutroom (MIT, see third_party/README.md). */
 export type Span = {start: number; end: number};

@@ -84,13 +84,23 @@ class EndToEnd(unittest.TestCase):
         run('scripts/transcribe.py', PUB / 'speech.wav', OUT / 'speech-transcript.json', '--model', 'tiny.en')
         run('scripts/prepare_long.py', PUB / 'cam-a.mp4', OUT / 'speech-transcript.json', BRAND, OUT / 'long-props.json', '--multicam', OUT / 'multicam.json', '--audio', PUB / 'speech.wav')
         props = load(OUT / 'long-props.json')
-        props.update(captions=True, chapters=[{'start': 0, 'title': 'Speed to lead'}, {'start': round(self.duration / 2, 1), 'title': 'What to do'}],
+        ff('-f', 'lavfi', '-i', 'sine=frequency=1000:duration=4', PUB / 'music.wav')
+        props.update(music='_e2e/music.wav', musicVolume=0.5, captions=True, chapters=[{'start': 0, 'title': 'Speed to lead'}, {'start': round(self.duration / 2, 1), 'title': 'What to do'}],
                      overlays=[{'start': 4, 'end': 8, 'scene': {'id': 'checklist', 'title': 'Do this', 'items': ['Reply in five minutes', 'Track every lead', 'Ask for a review']}}])
         save(OUT / 'long-props.json', props)
         r = subprocess.run(['npx', 'remotion', 'render', 'src/index.tsx', 'LongHD', OUT / 'long.mp4', f'--props={OUT / "long-props.json"}', '--overwrite'], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr[-800:])
         report = json.loads(run('scripts/qc.py', OUT / 'long.mp4', OUT / 'qc-long', '--expect', '1920x1080').stdout)
         self.assertTrue(report['passed'], report)
+        # The music loops several times and must stay low under speech, then return in the opening-to-closing gaps and fade out.
+        words = load(OUT / 'speech-transcript.json')['words']
+        gap = max(zip(words, words[1:]), key=lambda p: p[1]['start'] - p[0]['end'])
+        def tone(a, b):
+            log = subprocess.run(['ffmpeg', '-hide_banner', '-ss', str(a), '-t', str(b - a), '-i', str(OUT / 'long.mp4'), '-af', 'bandpass=f=1000:width_type=h:w=20,volumedetect', '-f', 'null', '-'], capture_output=True, text=True).stderr
+            return float(log.split('mean_volume: ')[1].split(' dB')[0])
+        print('music under speech', tone(1, 1.6), 'late, after several loops', tone(self.duration - 4, self.duration - 3), 'end', tone(self.duration - 0.3, self.duration))
+        self.assertAlmostEqual(tone(1, 1.6), tone(self.duration - 4, self.duration - 3), delta=4)
+        self.assertLess(tone(self.duration - 0.3, self.duration), tone(1, 1.6) - 5)
         run('scripts/thumbnails.py', OUT / 'long.mp4', OUT / 'thumbs', '--times', '2', '9')
         self.assertEqual(len(list((OUT / 'thumbs').glob('*.jpg'))), 2)
 
@@ -100,10 +110,11 @@ class EndToEnd(unittest.TestCase):
         self.assertTrue(clips['candidates'])
         clips['candidates'][0]['approved'] = True
         save(OUT / 'clip-plan.json', clips)
-        run('scripts/export_clips.py', PUB / 'edited-norm.mp4', OUT / 'clip-plan.json', PUB / 'clips')
+        print(run('scripts/export_clips.py', PUB / 'edited-norm.mp4', OUT / 'clip-plan.json', PUB / 'clips', '--transcript', OUT / 'edited-transcript.json').stdout)
         clip = PUB / 'clips' / 'clip-001.mp4'
         self.assertTrue(clip.is_file())
         run('scripts/transcribe.py', clip, OUT / 'clip-transcript.json', '--model', 'tiny.en')
+        self.assertEqual(json.loads(run('scripts/content_type.py', clip).stdout)['type'], 'talking-head')
         # Speaker tracking on real face detection: the portrait drifts right, so focus should rise.
         run('scripts/track_speaker.py', clip, OUT / 'focus.json')
         focus = load(OUT / 'focus.json')
@@ -127,6 +138,8 @@ class EndToEnd(unittest.TestCase):
             shutil.move(video, OUT / video.name)
             report = json.loads(run('scripts/qc.py', OUT / video.name, OUT / f'qc-{variation}', '--expect', '1080x1920').stdout)
             self.assertTrue(report['passed'], report)
+        run('scripts/export_platforms.py', OUT / 'clip-001-energy.mp4', OUT / 'upload')
+        self.assertEqual(len(list((OUT / 'upload').glob('*.mp4'))), 3)
         # A second batch run with the outputs moved away must not report success for missing files.
         run('scripts/performance.py', 'add', OUT / 'ledger.jsonl', '--clip', 'clip-001', '--variation', 'energy', '--platform', 'reels', '--views', '1000', '--likes', '70')
         run('scripts/performance.py', 'add', OUT / 'ledger.jsonl', '--clip', 'clip-001', '--variation', 'premium', '--platform', 'reels', '--views', '1000', '--likes', '30')
@@ -174,6 +187,24 @@ class EndToEnd(unittest.TestCase):
         r = node('scripts/hyperframes_adapter.mjs', OUT / 'hf-plan.json', OUT / 'hf', '--render', OUT / 'hyperframes.mp4')
         self.assertEqual(r.returncode, 0, (r.stdout + r.stderr)[-800:])
         self.assertTrue(json.loads(run('scripts/qc.py', OUT / 'hyperframes.mp4', OUT / 'qc-hf', '--expect', '1080x1920', check=False).stdout)['passed'])
+
+
+    def test_5_review_page_workflow(self):
+        # The FFmpeg path: review page, approved keep ranges, burned captions, framing styles, motion cards, letter deck.
+        run('scripts/retakes.py', OUT / 'transcript.json', OUT / 'takes')
+        self.assertTrue((OUT / 'takes' / 'review.html').is_file())
+        words = load(OUT / 'transcript.json')['words']
+        save(OUT / 'keep.json', {'approved': True, 'keep': [{'start': 0, 'end': words[24]['end']}]})
+        run('scripts/cleanup.py', PUB / 'talk.mp4', OUT / 'transcript.json', OUT / 'keep.json', OUT / 'clean', '--brand', 'profiles/website.json', '--track', '--mobile')
+        self.assertTrue(json.loads(run('scripts/qc.py', OUT / 'clean' / 'review' / 'short.mp4', OUT / 'qc-clean', '--expect', '1080x1920').stdout)['passed'])
+        save(OUT / 'cards.json', [{'kind': 'connect', 'tags': ['reply'], 'label': 'Reply fast', 'kicker': 'NEXT STEP'}])
+        review = OUT / 'clean' / 'review'
+        run('scripts/support.py', 'plan', review / 'short.mp4', review / 'timeline.json', review / 'visuals.json', '--cards', OUT / 'cards.json')
+        visuals = load(review / 'visuals.json'); visuals['approved'] = True
+        save(review / 'approved.json', visuals)
+        run('scripts/support.py', 'render', review / 'short.mp4', review / 'approved.json', review / 'final.mp4')
+        run('scripts/deck.py', 'examples/estimate.json', OUT / 'deck', '--font', FONT, '--render', '--brand', 'profiles/website.json')
+        run('scripts/check_deck.py', OUT / 'deck')
 
 
 if __name__ == '__main__':

@@ -24,7 +24,11 @@ def read_window(src, start, seconds):
 
 
 def quietest(src, low, high, near, window=0.01):
-    """Middle of the quietest 10 ms between low and high. Ties go to the spot closest to `near`."""
+    """Middle of the quietest 10 ms between low and high. Ties go to the spot closest to `near`.
+
+    Returns `near` unchanged when nothing there is clearly quieter (at least 6 dB), so a cut never
+    drifts inside steady sound such as music or room noise.
+    """
     low = max(0.0, low)
     if high - low < 2 * window:
         return near
@@ -32,14 +36,16 @@ def quietest(src, low, high, near, window=0.01):
     size = int(window * RATE)
     if not samples or len(samples) < size:
         return near
-    best = None
+    best = here = None
     for i in range(0, len(samples) - size + 1, size // 2):
         chunk = samples[i:i + size]
         level = round((sum(s * s for s in chunk) / size) ** 0.5 / 8)  # coarse steps, so near-silence counts as a tie
         at = low + (i + size / 2) / RATE
+        if here is None or abs(at - near) < here[0]:
+            here = (abs(at - near), level)
         if best is None or (level, abs(at - near)) < best[0]:
             best = ((level, abs(at - near)), at)
-    return round(best[1], 3)
+    return round(best[1], 3) if best[0][0] * 2 <= here[1] and here[1] > 0 else near
 
 
 def snap_start(src, t, floor=0.0):

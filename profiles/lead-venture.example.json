@@ -3,9 +3,9 @@
   "name": "The Lead Venture",
   "verified": false,
   "colors": {
-    "background": "#111827",
+    "background": "#1A1D27",
     "foreground": "#ffffff",
-    "accent": "#f59e0b",
+    "accent": "#F59E0B",
     "muted": "#9aa7bd"
   },
   "fonts": {
@@ -15,5 +15,5 @@
   },
   "logo": null,
   "cta": "Tell a better story.",
-  "notes": "Navy background from theleadventure.com theme color; amber accent approximates the brand orange. Confirm exact hex values and logo before publishing."
+  "notes": "Dark background and amber match the website source. Confirm the logo file before publishing."
 }

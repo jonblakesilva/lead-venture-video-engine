@@ -18,7 +18,7 @@ for(const j of jobs){
  state.jobs[j.name]={status:'running'};save();
  // Props go through a file: long word lists overflow the command line and inline JSON breaks on Windows.
  const propsFile=path.join('out',j.name+'.props.json');writeFileSync(propsFile,JSON.stringify(j.props||{}));
- const r=spawnSync(process.platform==='win32'?'npx.cmd':'npx',['remotion','render','src/index.tsx',j.composition||'Demo',tmp,'--props='+propsFile,'--overwrite'],{stdio:'inherit',timeout:1800000,shell:process.platform==='win32'});
+ const r=spawnSync(process.platform==='win32'?'npx.cmd':'npx',['remotion','render','src/index.tsx',j.composition||'Demo',tmp,'--props='+propsFile,'--overwrite',...(process.env.REMOTION_BROWSER_EXECUTABLE?['--browser-executable='+process.env.REMOTION_BROWSER_EXECUTABLE]:[])],{stdio:'inherit',timeout:1800000,shell:process.platform==='win32'});
  rmSync(propsFile,{force:true});
  if(r.status===0&&existsSync(tmp)&&statSync(tmp).size>0){renameSync(tmp,dest);state.jobs[j.name]={status:'success',output:dest};}
  else state.jobs[j.name]={status:'failed',exitCode:r.status,error:r.error?.message||null};

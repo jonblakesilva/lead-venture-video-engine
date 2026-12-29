@@ -38,18 +38,21 @@ Put your footage in public/, then:
 
 ```sh
 python scripts/transcribe.py public/input.mp4 transcript.json
-python scripts/bad_takes.py transcript.json edit-plan.json
-# Review the cuts, approve the ones you want, then set the plan to approved
-python scripts/apply_cuts.py public/input.mp4 edit-plan.json public/edited.mp4
-python scripts/transcribe.py public/edited.mp4 edited.json
+python scripts/retakes.py transcript.json out/takes
+# Open out/takes/review.html, load the video, click words to cut, then save keep-plan.json
+python scripts/cleanup.py public/input.mp4 transcript.json keep-plan.json out/clean --brand profiles/website.json --prepare-only
+ffmpeg -i out/clean/edited.mkv -c:v libx264 -crf 16 -c:a aac public/edited.mp4
+cp out/clean/edited.json edited.json
 python scripts/clip_candidates.py edited.json clip-plan.json
 # Approve the clips you want
-python scripts/export_clips.py public/edited.mp4 clip-plan.json public/clips
+python scripts/export_clips.py public/edited.mp4 clip-plan.json public/clips --transcript edited.json
 python scripts/transcribe.py public/clips/clip-001.mp4 clip.json
+python scripts/content_type.py public/clips/clip-001.mp4   # screen recording? skip face tracking
 python scripts/track_speaker.py public/clips/clip-001.mp4 focus.json
 python scripts/prepare_short.py public/clips/clip-001.mp4 clip.json profiles/lead-venture.example.json short-props.json --focus focus.json
 npx remotion render src/index.tsx Short out/short.mp4 --props=short-props.json
 python scripts/qc.py out/short.mp4 out/review --expect 1080x1920
+python scripts/export_platforms.py out/short.mp4 out/upload
 ```
 
 Face tracking needs `pip install -r requirements-media.txt`. Nothing is published automatically.
@@ -70,12 +73,12 @@ Face tracking needs `pip install -r requirements-media.txt`. Nothing is publishe
 
 ## Brand and white label
 
-All scenes read brand.config.json. To rebrand, run `python scripts/white_label.py --name "Acme Roofing" --accent "#e11d48" --activate`. The included colors approximate The Lead Venture brand and still need confirming.
+All scenes read brand.config.json. To rebrand, run `python scripts/white_label.py --name "Acme Roofing" --accent "#e11d48" --activate`. The included colors match The Lead Venture website.
 
 ## Status
 
-Beta. The full workflow passes automated tests and renders on synthetic footage. It has not been proven on real recordings yet. See the [checklist](docs/IMPLEMENTATION_CHECKLIST.md) and [audit](docs/AUDIT.md) for known limits.
+Beta. The full workflow passes automated tests and renders on synthetic footage. Only the vertical caption renderer has been tried on real recordings so far. See the [checklist](docs/IMPLEMENTATION_CHECKLIST.md) and [audit](docs/AUDIT.md) for known limits.
 
 ## Licensing
 
-No open-source license has been selected; public visibility does not grant permission to reuse the source. [Remotion](https://github.com/remotion-dev/remotion) has its own license terms, which may require a paid license for some companies. Bundled fonts use the SIL Open Font License. Keep private footage, customer data and credentials out of Git.
+No open-source license has been selected; public visibility does not grant permission to reuse the source. [Remotion](https://github.com/remotion-dev/remotion) has its own license terms, which may require a paid license for some companies. Bundled fonts use the SIL Open Font License. Reused code and its licenses are listed in [third_party](third_party/README.md). Keep private footage, customer data and credentials out of Git.

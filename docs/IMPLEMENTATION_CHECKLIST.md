@@ -18,13 +18,22 @@
 - [x] Local dashboard and timeline. Review, approve and render; no drag editing.
 - [x] Automatic speaker tracking and multicamera. Tracking follows one face. Multicamera needs synced angles with separate microphones, or a diarization file.
 - [x] Bad take detection. Finds restarts, retake phrases, fillers, stutters and pauses from words.
-- [ ] Bad take detection by meaning. A reworded retake is not caught; the reviewing agent or person has to spot it.
+- [x] Word-by-word cut review page with caption corrections (Codex branch)
+- [ ] Bad take detection by meaning: retakes.py --model is built, but its accuracy has not been measured
+- [x] Cuts land in silence, and clips that stop mid-sentence are flagged
+- [x] Hook scoring for clip openings
+- [x] Music drops under speech
+- [x] Local B-roll and motion cards matched to spoken phrases. Cards sit in a fixed spot and can cover a face; check each one.
+- [x] Three framing styles, letter decks and the Editorial short style
+- [x] Content type detection and platform exports
+- [ ] HighLevel drafts: built and tested against a stand-in server, not yet against a real account
 - [x] HyperFrames adapter (pinned) and 40 distinct animations
 - [x] Sound library (eight generated effects) and template importer
 - [x] Content multiplier structured exports with transcript checks
 - [x] Full integration test, renders and README previews on synthetic footage
 - [x] White label setup script
 - [ ] Separate white label repository and release
-- [ ] Test on real recorded footage
+- [ ] Test the combined workflow on real footage. The vertical caption renderer was tried on two private recordings on the Codex branch; the rest was not.
 - [ ] Choose a repository license (owner decision)
-- [ ] Confirm exact brand colors and logo (owner decision)
+- [x] Brand colors matched to the website source
+- [ ] Confirm logo file (owner decision)

@@ -2,9 +2,9 @@
   "id": "lead-venture",
   "name": "The Lead Venture",
   "colors": {
-    "background": "#111827",
+    "background": "#1A1D27",
     "foreground": "#ffffff",
-    "accent": "#f59e0b",
+    "accent": "#F59E0B",
     "muted": "#9aa7bd"
   },
   "fonts": {

@@ -1,0 +1,5 @@
+[
+  {"kind":"network","tags":["your team","our team"],"label":"The team","kicker":"PEOPLE"},
+  {"kind":"check","tags":["final inspection","quality check"],"label":"Inspection","kicker":"QUALITY"},
+  {"kind":"connect","tags":["follow up","follow-up"],"label":"Follow up","kicker":"NEXT STEP"}
+]

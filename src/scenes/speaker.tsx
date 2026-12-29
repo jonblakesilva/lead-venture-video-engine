@@ -36,15 +36,15 @@ export const cropPosition = (subject: {x: number; y: number}, sourceAspect: numb
 /** Speaker footage that fills its parent. Shows a neutral stand-in when no footage is supplied. */
 export const Footage: React.FC<{
   video?: string; focusX?: number; focusY?: number; zoom?: number; fit?: 'cover' | 'contain';
-  blur?: number; muted?: boolean; volume?: number; startFrom?: number; dim?: number;
-}> = ({video, focusX = 50, focusY = 40, zoom = 1, fit = 'cover', blur = 0, muted, volume = 1, startFrom, dim = 0}) => {
+  blur?: number; muted?: boolean; volume?: number; startFrom?: number; dim?: number; effect?: React.CSSProperties;
+}> = ({video, focusX = 50, focusY = 40, zoom = 1, fit = 'cover', blur = 0, muted, volume = 1, startFrom, dim = 0, effect}) => {
   const b = useBrand();
   const style: React.CSSProperties = {
     position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: fit, objectPosition: `${pct(focusX)}% ${pct(focusY)}%`,
     transform: `scale(${zoom})`, transformOrigin: `${pct(focusX)}% ${pct(focusY)}%`, filter: blur ? `blur(${blur}px)` : undefined,
   };
   return (
-    <div style={{position: 'absolute', inset: 0, overflow: 'hidden', background: '#05070b'}}>
+    <div style={{position: 'absolute', inset: 0, overflow: 'hidden', background: '#05070b', ...effect}}>
       {video ? (
         <OffthreadVideo src={staticFile(video)} style={style} muted={muted} volume={volume} startFrom={startFrom} />
       ) : (

@@ -1,6 +1,6 @@
 # Product backlog
 Not built. See IMPLEMENTATION_CHECKLIST.md for what exists.
-- Bad take detection by meaning, not just matching words
+- Measure retake detection by meaning on a labeled set
 - Drag editing in the dashboard
 - Speaker diarization built in (multicam.py accepts a diarization file today)
 - Direct platform connectors for creator research, where terms allow it

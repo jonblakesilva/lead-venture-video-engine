@@ -22,5 +22,34 @@ Run from the repository root. Plans start unapproved: review them, then set appr
 
 The dashboard listens on this computer only. Projects are saved in projects/, which Git ignores.
 
+## Which tool to use
+Two people built parts of this, so a few jobs have two tools. Start with the first one.
+
+| Job | Use | Other option |
+| --- | --- | --- |
+| Remove mistakes | `retakes.py` review page, then `cleanup.py` | `bad_takes.py` with `apply_cuts.py`, for an agent working without a browser |
+| Captioned short, no design work | `cleanup.py` or `vertical.py` (FFmpeg, fast) | |
+| Designed short with scenes | `prepare_short.py` with `creative_plans.py` (Remotion) | `Editorial` composition: `npm run editorial` |
+| Camera switching, vertical | `director.py`, then `direction.py` for three framing styles | |
+| Camera switching, landscape | `multicam.py` with `prepare_long.py` | |
+| Sound effects | `sound_library.py` | `library.py sounds` |
+| Creator metrics | `reference_import.py` | `research.py` and `compare_metrics.py` for change over time |
+| Review and render video projects | `dashboard.py` | `studio.py` for letter decks |
+
+## Newer tools
+
+| Task | Command |
+| --- | --- |
+| Suggest framing for a clip | `python scripts/content_type.py public/clip.mp4` |
+| Rank clips by opening line | `python scripts/hooks.py clips clip-plan.json` |
+| Hook ideas | `python scripts/hooks.py formulas` |
+| Check clip endings on export | `python scripts/export_clips.py ... --transcript transcript.json` |
+| Copies for each platform | `python scripts/export_platforms.py out/short.mp4 out/upload` |
+| Save posts as HighLevel drafts | `python scripts/social_drafts.py draft out/content/content.json --account linkedin=ID` (add `--send`) |
+| Match B-roll or cards to speech | see [SUPPORT.md](SUPPORT.md) |
+| Letter deck and film | `python scripts/deck.py examples/estimate.json out/deck --font FONT.ttf --render` |
+
+Music plays at `musicVolume` when nobody is talking and drops to `musicDuck` (0.35) of that under speech.
+
 ## Tests
-`python -m unittest discover -s tests` runs the fast tests. `RUN_E2E=1 python -m unittest discover -s tests` also runs the full workflow and real renders; it needs requirements-media.txt, scikit-image and FFmpeg with flite.
+`npm test` runs the fast tests. `RUN_E2E=1 python -m unittest discover -s tests` also runs the full workflow and real renders; it needs requirements-media.txt, requirements-director.txt, scikit-image and FFmpeg with flite.
