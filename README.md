@@ -38,6 +38,7 @@ Put your footage in public/, then:
 
 ```sh
 python scripts/transcribe.py public/input.mp4 transcript.json
+# Volume drops partway through? Run level_speech.py first (see the tool guide)
 python scripts/retakes.py transcript.json out/takes
 # Open out/takes/review.html, load the video, click words to cut, then save keep-plan.json
 python scripts/cleanup.py public/input.mp4 transcript.json keep-plan.json out/clean --brand profiles/website.json --prepare-only
@@ -77,8 +78,8 @@ All scenes read brand.config.json. To rebrand, run `python scripts/white_label.p
 
 ## Status
 
-Beta. The full workflow passes automated tests and renders on synthetic footage. Only the vertical caption renderer has been tried on real recordings so far. See the [checklist](docs/IMPLEMENTATION_CHECKLIST.md) and [audit](docs/AUDIT.md) for known limits.
+Beta. The workflow passes automated tests on synthetic footage. One real phone recording (2:30, one speaker) went from transcript to finished vertical short in December 2026. An AI agent planned the cuts and graphics, and a person should still watch every video with sound before posting. Long videos, multiple cameras and the HighLevel drafts have not been tried on real material. See the [checklist](docs/IMPLEMENTATION_CHECKLIST.md) and [audit](docs/AUDIT.md) for known limits.
 
 ## Licensing
 
-No open-source license has been selected; public visibility does not grant permission to reuse the source. [Remotion](https://github.com/remotion-dev/remotion) has its own license terms, which may require a paid license for some companies. Bundled fonts use the SIL Open Font License. Reused code and its licenses are listed in [third_party](third_party/README.md). Keep private footage, customer data and credentials out of Git.
+No open-source license has been selected; public visibility does not grant permission to reuse the source. [Remotion](https://github.com/remotion-dev/remotion) has its own license terms, free for individuals and for-profit companies with up to 3 employees; larger companies need a paid license. Bundled fonts use the SIL Open Font License. Reused code and its licenses are listed in [third_party](third_party/README.md). Keep private footage, customer data and credentials out of Git.

@@ -17,7 +17,7 @@ Findings from the December 2026 audit and what was done.
 | Medium | Fonts were not bundled | Inter and JetBrains Mono bundled (SIL OFL) |
 
 ## Open
-- Not tested on real recorded footage.
-- Background removal is untested.
+- Real footage: one phone recording has gone through the vertical short path. The review page path, long videos and multicamera have not.
+- Background removal was checked on one real still only.
 - No repository license selected. Remotion is free for individuals and for-profit companies with up to 3 employees; larger companies need a paid license.
 - HyperFrames lint gives structure warnings about nested scenes. Renders are correct; the warnings affect its Studio timeline view.

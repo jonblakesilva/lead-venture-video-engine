@@ -1,5 +1,5 @@
 # Implementation checklist
-[x] means the code is built and passed an automated test or an inspected render on synthetic footage. None of it has been checked on real client footage yet. Known limits are listed so nobody assumes more than was built.
+[x] means the code is built and passed an automated test or an inspected render on synthetic footage. Items checked on a real recording say so. Known limits are listed so nobody assumes more than was built.
 
 - [x] Short, Square, Landscape, LongHD and Long4K compositions (Long4K shares the LongHD code; not rendered separately)
 - [x] Transcript, silence cuts and approved cuts
@@ -11,7 +11,7 @@
 - [x] Carousel, layer design, infographic, audiogram and animated quote exports
 - [x] Offline outlier scoring
 - [x] Face candidate extraction
-- [ ] Background removal: script exists, not tested (needs a model download)
+- [x] Background removal for still images. Checked by eye on one real video frame; the first run downloads a 168 MB model. It does not process whole videos.
 - [x] Kinetic captions (six styles), speaker tracking and design QA. QA checks contrast, blanks, margins and safe zones; it cannot judge taste.
 - [x] Authorized creator research and reference importer. Reads exports or an API endpoint you may use. No platform connector or scraper; tested against a local mock API only.
 - [x] Independent creative edits and performance tracking. Plans are rule based and results are entered by you.
@@ -33,7 +33,9 @@
 - [x] Full integration test, renders and README previews on synthetic footage
 - [x] White label setup script
 - [ ] Separate white label repository and release
-- [ ] Test the combined workflow on real footage. The vertical caption renderer was tried on two private recordings on the Codex branch; the rest was not.
+- [x] Real footage, vertical short. One real phone recording (2:30, one speaker) went from transcript to finished vertical short in December 2026. It used transcribe, bad_takes, level_speech, apply_cuts, track_speaker, prepare_short, the Short composition, export_platforms and qc. The cut list and graphics were edited by an AI agent.
+- [x] Volume repair for recordings whose level drops partway (level_speech.py)
+- [ ] Real footage for the rest: the retakes.py and cleanup.py path, clip selection, long videos, multicamera, B-roll cards and letter decks
 - [ ] Choose a repository license (owner decision)
 - [x] Brand colors matched to the website source
 - [ ] Confirm logo file (owner decision)
