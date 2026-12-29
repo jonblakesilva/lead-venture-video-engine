@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFont
 from letter import readable
 from vertical import probe
 
@@ -164,58 +164,105 @@ def draw_card(scene, elapsed, brand):
     return image
 
 
-def frames(file, count):
-    if file.suffix.lower() in STILLS:
-        with Image.open(file) as src:
-            still = ImageOps.fit(ImageOps.exif_transpose(src).convert('RGBA'),(896,258))
-        for _ in range(count):
-            yield still.copy()
-        return
-    cmd = ['ffmpeg','-v','error','-nostdin','-i',file,'-an','-vf',
-           'fps=30,scale=896:258:force_original_aspect_ratio=increase,crop=896:258',
-           '-frames:v',str(count),'-f','rawvideo','-pix_fmt','rgba','-']
-    with subprocess.Popen(cmd,stdout=subprocess.PIPE) as proc:
-        for _ in range(count):
-            pixels = proc.stdout.read(896*258*4)
-            if len(pixels)!=896*258*4:
-                raise ValueError('Selected clip too short or unreadable')
-            yield Image.frombytes('RGBA',(896,258),pixels)
-        if proc.wait():
-            raise ValueError('Unable to decode asset')
+CARD = (896,258)
+CUTAWAY = 1270   # B-roll fills the frame down to the captions
+SLOTS = (274,226,1530)   # card heights to try, on a 1080x1920 frame
+
+
+def face_boxes(video, start, end):
+    """Faces seen during a cue as (top, bottom) on a 1080x1920 frame. None when detection is unavailable."""
+    try:
+        import cv2
+        detector = cv2.CascadeClassifier(cv2.data.haarcascades+'haarcascade_frontalface_default.xml')
+    except (ImportError, AttributeError):
+        return None
+    cap = cv2.VideoCapture(str(video))
+    boxes = []
+    for k in range(5):
+        cap.set(cv2.CAP_PROP_POS_MSEC, (start+(end-start)*(k+.5)/5)*1000)
+        ok, image = cap.read()
+        if not ok:
+            continue
+        gray = cv2.cvtColor(image,cv2.COLOR_BGR2GRAY)
+        for x,y,w,h in detector.detectMultiScale(gray,1.1,6,minSize=(gray.shape[1]//6,)*2):
+            unit = 1920/gray.shape[0]
+            # The detector stops at the eyebrows and chin, so leave room for hair.
+            boxes.append(((y-h*.2)*unit,(y+h*1.08)*unit))
+    cap.release()
+    return boxes
+
+
+def choose_slot(boxes):
+    """First height where the card clears every face. Falls back to the slot with the least overlap."""
+    def covered(y):
+        return sum(max(0,min(y+CARD[1],b)-max(y,a)) for a,b in boxes)
+    return min(SLOTS,key=lambda y:(covered(y)>0,covered(y),SLOTS.index(y)))
+
+
+def place(data, video):
+    for scene in data['scenes']:
+        if scene['kind']!='asset' and 'y' not in scene:
+            boxes = face_boxes(video,scene['start'],scene['end'])
+            if boxes:
+                scene['y'] = choose_slot(boxes)
+    return data
 
 
 def render(video, data, files, brand, target, preview):
     if not preview and data.get('approved') is not True:
         raise ValueError('Review the visual plan before exporting')
-    w = 540 if preview else 1080
-    graph = (f'[0:v]fps=30,scale={w}:{w*16//9}[base];'
-             f'[1:v]scale={896*w//1080}:{258*w//1080}[card];'
-             f'[base][card]overlay={80*w//1080}:{274*w//1080}:eof_action=pass[out]')
-    cmd = ['ffmpeg','-v','error','-n','-i',video,'-f','rawvideo','-pix_fmt','rgba',
-           '-s','896x258','-r','30','-i','-','-filter_complex',graph,'-map','[out]',
-           '-map','0:a:0?','-map_metadata','-1','-c:a','copy','-c:v','libx264','-threads','4',
-           '-pix_fmt','yuv420p','-preset','veryfast','-crf','20' if preview else '17',
-           '-movflags','+faststart',target]
     if target.exists():
         raise FileExistsError(target)
+    w = 540 if preview else 1080
+    px = lambda v: v*w//1080//2*2
+    cards = [s for s in data['scenes'] if s['kind']!='asset']
+    cutaways = [s for s in data['scenes'] if s['kind']=='asset']
+    cmd = ['ffmpeg','-v','error','-n','-i',video,'-f','rawvideo','-pix_fmt','rgba',
+           '-s','896x258','-r','30','-i','-']
+    y = '274'
+    for s in cards:
+        spot = s.get('y',274)
+        if type(spot) not in (int,float) or not 0<=spot<=1920-CARD[1]:
+            raise ValueError('Card position is outside the frame')
+        y = f"if(between(t,{s['start']-.02},{s['end']+.02}),{spot},{y})"
+    graph = [f'[0:v]fps=30,scale={w}:{w*16//9}[v0]']
+    for i,s in enumerate(cutaways):
+        file, length = files[s['path']], round((s['end']-s['start'])*30)/30
+        if file.suffix.lower() in STILLS:
+            cmd += ['-loop','1','-framerate','30','-t',str(length),'-i',file]
+            # A slow push keeps a photo from looking frozen.
+            move = f"scale={px(1080)*2}:-2,zoompan=z='1+0.06*on/{max(1,round(length*30))}':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d=1:s={px(1080)}x{px(CUTAWAY)}:fps=30"
+            fit = f'scale={px(1080)*2}:{px(CUTAWAY)*2}:force_original_aspect_ratio=increase,crop={px(1080)*2}:{px(CUTAWAY)*2},{move}'
+        else:
+            meta = probe(file)
+            if float(meta['format']['duration'])+.05<length:
+                raise ValueError('Selected clip too short or unreadable')
+            cmd += ['-t',str(length),'-i',file]
+            fit = f'fps=30,scale={px(1080)}:{px(CUTAWAY)}:force_original_aspect_ratio=increase,crop={px(1080)}:{px(CUTAWAY)}'
+        graph.append(f"[{i+2}:v]{fit},setsar=1,format=rgba,fade=in:d=0.15:alpha=1,fade=out:st={max(0,length-0.15)}:d=0.15:alpha=1,"
+                     f"setpts=PTS-STARTPTS+{s['start']}/TB[a{i}]")
+        graph.append(f"[v{i}][a{i}]overlay=0:0:eof_action=pass:enable='between(t,{s['start']},{s['end']})'[v{i+1}]")
+    graph.append(f'[1:v]scale={896*w//1080}:{258*w//1080}[card]')
+    graph.append(f"[v{len(cutaways)}][card]overlay=x={80*w//1080}:y='({y})*{w}/1080':eval=frame:eof_action=pass[out]")
+    cmd += ['-filter_complex',';'.join(graph),'-map','[out]',
+            '-map','0:a:0?','-map_metadata','-1','-c:a','copy','-c:v','libx264','-threads','4',
+            '-pix_fmt','yuv420p','-preset','veryfast','-crf','20' if preview else '17',
+            '-movflags','+faststart',target]
     blank = bytes(896*258*4)
     with subprocess.Popen(cmd,stdin=subprocess.PIPE) as encoder:
         cursor = 0
-        for scene in data['scenes']:
+        for scene in cards:
             start,end = [round(scene[k]*30) for k in ('start','end')]
             for _ in range(cursor,start):
                 encoder.stdin.write(blank)
-            source = frames(files[scene['path']],end-start) if scene['kind']=='asset' else None
             for i in range(end-start):
-                img = next(source) if source else draw_card(scene,i/30,brand)
+                img = draw_card(scene,i/30,brand)
                 fade = min(1,(i+1)/6,(end-start-i)/5)
                 if fade<1:
                     img.putalpha(img.getchannel('A').point(lambda alpha: round(alpha*fade)))
                 encoder.stdin.write(img.tobytes())
-            if source is not None:
-                # Exhaust the generator so FFmpeg exits before starting another clip.
-                next(source,None)
             cursor = end
+        encoder.stdin.write(blank)
         encoder.stdin.close()
         if encoder.wait():
             raise ValueError('Render failed')
@@ -245,7 +292,7 @@ if __name__=='__main__':
     data = json.loads(args.input.read_text())
     if args.mode=='plan':
         rules = json.loads(args.cards.read_text()) if args.cards else None
-        proposal = plan(data,assets,duration,rules)
+        proposal = place(plan(data,assets,duration,rules),args.video)
         with args.output.open('x') as f:
             json.dump(proposal,f,indent=2)
     else:

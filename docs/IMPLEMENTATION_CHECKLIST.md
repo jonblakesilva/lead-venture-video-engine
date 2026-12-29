@@ -19,11 +19,11 @@
 - [x] Automatic speaker tracking and multicamera. Tracking follows one face. Multicamera needs synced angles with separate microphones, or a diarization file.
 - [x] Bad take detection. Finds restarts, retake phrases, fillers, stutters and pauses from words.
 - [x] Word-by-word cut review page with caption corrections (Codex branch)
-- [ ] Bad take detection by meaning: retakes.py --model is built, but its accuracy has not been measured
+- [x] Bad take detection by meaning. Measured with score_retakes.py on 20 reworded retakes written for the test: it found 17, with 5 false alarms in 105 clean sentences from two real recordings (threshold 0.55; the old 0.78 found 3). The threshold was chosen on this same set, so expect somewhat lower results elsewhere.
 - [x] Cuts land in silence, and clips that stop mid-sentence are flagged
 - [x] Hook scoring for clip openings
 - [x] Music drops under speech
-- [x] Local B-roll and motion cards matched to spoken phrases. Cards sit in a fixed spot and can cover a face; check each one.
+- [x] Local B-roll and motion cards matched to spoken phrases. B-roll fills the frame above the captions. Cards move to a clear spot when a face is in the way; check each one.
 - [x] Three framing styles, letter decks and the Editorial short style
 - [x] Content type detection and platform exports
 - [x] HighLevel drafts. One text-only draft was saved to a real Social Planner through the HighLevel connector, with the same fields social_drafts.py sends. The script's own token login and image upload have only been tested against a stand-in server.
@@ -32,13 +32,14 @@
 - [x] Content multiplier structured exports with transcript checks
 - [x] Full integration test, renders and README previews on synthetic footage
 - [x] White label setup script
-- [ ] Separate white label repository and release
+- [ ] Separate public edition for affiliates (the owner is creating the repository)
 - [x] Real footage, vertical short. One real phone recording (2:30, one speaker) went from transcript to finished vertical short in December 2026. It used transcribe, bad_takes, level_speech, apply_cuts, track_speaker, prepare_short, the Short composition, export_platforms and qc. The cut list and graphics were edited by an AI agent.
 - [x] Volume repair for recordings whose level drops partway (level_speech.py)
 - [x] Real footage, long video. A 3:55 widescreen talk went through retakes.py, the review page in a browser, cleanup.py, prepare_long.py and LongHD. The recording had no mistakes, so only caption corrections and end trims were exercised, not word cuts.
 - [x] Real footage, clip picking. clip_candidates.py now tries every sentence as a start. On the real talk its order was still rough, and an AI agent chose the final clip.
-- [ ] Real footage for multicamera, B-roll cards and letter decks
-- [ ] Choose a repository license (owner decision)
+- [x] Real footage for B-roll, motion cards and the letter deck, on a section of the 3:55 talk
+- [x] Multicamera, staged: two real recordings of one person taking turns. Switches landed at the right moments and the audio stayed in sync. Not yet tried on a real two-person recording, where microphones pick up both voices.
+- [x] License decision: this repository is being kept private by its owner. No reuse is granted.
 - [x] Brand colors matched to the website source
 - [x] Logo from the website (public/brand/logo.webp), used on videos, outros and cards
 - [x] Quote cards and a carousel from one recording (content_pack.py), run on the real 3:55 talk. The automatic picks were rough, so the final lines were chosen by an AI agent.

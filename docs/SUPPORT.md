@@ -20,7 +20,7 @@ For local B-roll, put footage inside public/ and supply an array in out/assets.j
 ]
 ```
 
-Review ownership, releases and attribution obligations yourself. Replace the placeholders and set approved to true only after checking usage rights. The planner omits unapproved entries and the renderer checks the current manifest again. Use only trusted local media. Supported formats are PNG, JPEG, WebP, MP4, MOV and M4V. The renderer crops a center strip to 896×258 and uses the first seconds of the selected file. Trim assets beforehand. A clip shorter than its cue fails. The source soundtrack is preserved. Asset audio is ignored.
+Review ownership, releases and attribution obligations yourself. Replace the placeholders and set approved to true only after checking usage rights. The planner omits unapproved entries and the renderer checks the current manifest again. Use only trusted local media. Supported formats are PNG, JPEG, WebP, MP4, MOV and M4V. The renderer fills the frame above the captions (1080×1270, cropped from the center) and uses the first seconds of the selected file. Photos get a slow push in. Trim assets beforehand. A clip shorter than its cue fails. The source soundtrack is preserved. Asset audio is ignored.
 
 ## Render and review
 
@@ -32,7 +32,7 @@ python ../../scripts/support.py preview short.mp4 visuals.json proof.mp4 --revie
 
 For B-roll add `--assets ../assets.json` to each command including render. The planner uses exact case-insensitive token sequences across caption boundaries. A pause longer than 520 ms breaks a match. Reviewed assets take precedence over motion cards and longer phrases take precedence over shorter tags. The planner avoids reusing a file or crowding adjacent cues. It leaves unmatched footage alone.
 
-Open review-visuals.html beside proof.mp4. Check the wording, timing, crop, face clearance and logo. The upper area is fixed, so inspect shots with little headroom carefully. Selecting a cue seeks to the lead-in. Adjust its start and end or uncheck Include. The timeline updates but the underlying MP4 remains the previous render. Changed timing exports an unapproved draft. Run preview again using that saved draft, inspect it, then approve the unchanged version. Save approved-visuals.json in the same working directory.
+Open review-visuals.html beside proof.mp4. Check the wording, timing, crop, face clearance and logo. When OpenCV 4 is installed, plan moves a card to a spot that clears the face and saves it as `y`; without it, cards use the upper area. Selecting a cue seeks to the lead-in. Adjust its start and end or uncheck Include. The timeline updates but the underlying MP4 remains the previous render. Changed timing exports an unapproved draft. Run preview again using that saved draft, inspect it, then approve the unchanged version. Save approved-visuals.json in the same working directory.
 
 ```sh
 python ../../scripts/support.py render short.mp4 approved-visuals.json final.mp4

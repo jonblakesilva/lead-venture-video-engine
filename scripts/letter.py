@@ -38,5 +38,7 @@ def letter(im, brand, slide, index, count, fit, font):
     for j in range(count):
         x = 90 + 640*j//count
         draw.rectangle((x,1234,x+640//count-10,1242 if j<=index else 1235),highlight if j<=index else ink)
+    if index == count-1:
+        return  # nothing left to swipe to
     draw.line((823,1238,989,1238),ink,8)
     draw.line([(950,1200),(989,1238),(950,1276)],ink,8)

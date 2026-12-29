@@ -39,7 +39,7 @@ def clauses(words):
         yield group
 
 
-def semantic(words, model, threshold=.78):
+def semantic(words, model, threshold=.55):
     groups = [g for g in clauses(words) if len(g)>=4]
     if len(groups)<2:
         return

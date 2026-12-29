@@ -64,6 +64,9 @@ def draft(timeline):
     groups = max(candidates,key=lambda g:len(g))
     slides, sources = [],[]
     for i,words in enumerate(groups):
+        if i==0 and len(words)>4 and words[0]['text'].casefold() in ('or','and','but','so'):
+            # A question that opened mid-conversation should stand on its own as a cover.
+            words = [dict(words[1],text=words[1]['text'][:1].upper()+words[1]['text'][1:]),*words[2:]]
         headline,body = split_copy(words)
         slides.append(dict(tag='THE QUESTION' if i==0 else f'ANSWER  /  {i:02d}',
                            headline=headline,body=body))

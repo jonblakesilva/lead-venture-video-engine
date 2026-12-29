@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0,'scripts')
 from story import draft
-from support import draw_card, local, plan, render, validate
+from support import choose_slot, draw_card, local, plan, render, validate
 from vertical import probe
 
 
@@ -62,6 +62,11 @@ class Visuals(unittest.TestCase):
     def test_animation(self):
         card = plan(dict(scenes=[scene('Ask for an introduction.',1,3)]),[],4)['scenes'][0]
         self.assertNotEqual(draw_card(card,.1,BRAND).tobytes(),draw_card(card,1,BRAND).tobytes())
+
+    def test_card_moves_away_from_faces(self):
+        self.assertEqual(choose_slot([(620,1250)]),274)
+        self.assertEqual(choose_slot([(490,1100)]),226)
+        self.assertEqual(choose_slot([(180,1000)]),1530)
 
     def test_story(self):
         data = dict(scenes=[scene('Where do we start?',0,2),scene('Review the edited video first.',2,4),

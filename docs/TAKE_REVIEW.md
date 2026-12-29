@@ -30,7 +30,7 @@ The renderer uses 30 fps and 48 kHz, fades the audio briefly at joins, and maps 
 
 ## Optional semantic comparison
 
-The local model compares the meaning of nearby clauses and suggests pairs for review. It does not judge truth, intent or which take is best. Even contradictory sentences can receive a high score. The default threshold of 0.78 is a heuristic. The model compares up to four following clauses within 20 seconds, with four or more timestamped words per candidate. Word-level flags work without a model.
+The local model compares the meaning of nearby clauses and suggests pairs for review. It does not judge truth, intent or which take is best. Even contradictory sentences can receive a high score. The default threshold of 0.55 was chosen with scripts/score_retakes.py (17 of 20 reworded retakes found, 5 false alarms in 105 clean sentences). Run it on your own transcript and examples/retake-pairs.json to check it. The model compares up to four following clauses within 20 seconds, with four or more timestamped words per candidate. Word-level flags work without a model.
 
 The tested AVX2 CPU setup uses [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/tree/1110a243fdf4706b3f48f1d95db1a4f5529b4d41), declared Apache 2.0 by the publisher. Dependencies and model downloads require internet access once. No model weights are bundled. No transcripts are sent to an inference service.
 
