@@ -244,3 +244,30 @@ Experimental local face candidate extraction, background removal, waveform audio
 ## Production review
 
 Batch jobs continue after failures and save a resumable JSON report in out/. Resume with the same input; existing conflicting outputs must be moved manually. Review rendered PNGs using `python scripts/contact_sheet.py out/cards out/contact-sheet.png`. These changes are not yet verified by a completed test run.
+
+### Editing a short around one exchange
+
+Write down the exact moment the advice changes what someone would say. Keep the speaker on screen for the reversal. Show the next exchange as an example, clearly labeled. For a carousel, start one beat earlier with the customer's question. Give the reader a chance to answer before showing the suggested reply.
+
+The HyperFrames group text in `templates/message` was rendered and inspected. Copy its HTML to `out/message/` alongside a licensed vertical `phone.mp4` and Inter `inter.woff2`. Edit the sample conversation in the copy. Keep the example label for dramatizations.
+
+```sh
+mkdir -p public/spot out/message
+cp templates/message/index.html out/message/
+npx --no-install hyperframes render out/message --strict -o "$PWD/public/spot/message.mp4" -w 2 --fps 30
+```
+
+The separate Remotion Editorial composition is experimental. Its types and plan checks passed. Its final video render is unverified. Put a trimmed 12-second vertical clip with audio at `public/spot/speaker.mp4`. Save this example as `out/editorial.json` after verifying rights and updating the source record.
+
+```json
+{
+  "title": ["Can you", "introduce us?"],
+  "inserts": [
+    {"start":7,"end":10,"video":"spot/message.mp4","source":"Local message scene with owned phone footage","license":"Owned","approved":true}
+  ]
+}
+```
+
+Run `npm run editorial -- --props=out/editorial.json`. Set `durationSeconds` to match your edit and `titleEnd` to the title exit in seconds. Optional `words` contain text, start and end in edited seconds. Use zero-based word indices in `breaks` for new lines after the first group and `strike` for a single crossed-out word. Asset paths are relative to public. Inserts mute their own audio. Check that each source covers its interval including any offset. Run `node --experimental-strip-types tests/editorial.mjs` on Node 24 for plan checks.
+
+The reviewed sample used local FFmpeg compositing with the rendered HyperFrames insert. Its [roofing](https://www.pexels.com/video/19654640/), [house](https://www.pexels.com/video/34823847/) and [phone](https://www.pexels.com/video/39494839/) shots are covered by the [Pexels license](https://www.pexels.com/license/). Source footage is excluded from Git.

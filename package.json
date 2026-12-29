@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "studio": "remotion studio src/index.tsx",
+    "editorial": "remotion render src/editorial-entry.tsx Editorial out/editorial.mp4",
     "render": "remotion render src/index.tsx Demo out/demo.mp4",
     "test": "python -m unittest discover -s tests && tsc --noEmit --jsx react --esModuleInterop --skipLibCheck --target es2020 --moduleResolution node src/*.tsx"
   },
