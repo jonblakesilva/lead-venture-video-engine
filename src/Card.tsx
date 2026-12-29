@@ -5,7 +5,7 @@ import {ensureFonts} from './fonts';
 import {Logo} from './Logo';
 
 /**
- * Seven looks for the same words:
+ * Eleven looks for the same words:
  * bold   dark brand slides with shapes that run across the swipe
  * notes  paper, marker highlights and handwriting
  * tweet  a post card with the speaker's face and name
@@ -13,10 +13,14 @@ import {Logo} from './Logo';
  * clean  light pages in the website's colors
  * frame  the speaker's photo in its own frame above the words
  * poster very large type
+ * editorial  a magazine page on warm paper: thin rules, a big page number, a pull quote
+ * chat       the line as message bubbles on a plain phone-style thread
+ * checklist  a numbered step on a path, with ticks across the top for page n of N
+ * spotlight  the speaker lit from behind on a dark stage, the line beside them
  * Orange is kept for the button and small marks, as the website's design guide asks: no orange glow, and the big number is never orange.
  * Every page carries the logo.
  */
-export type Template = 'bold' | 'notes' | 'tweet' | 'photo' | 'clean' | 'frame' | 'poster';
+export type Template = 'bold' | 'notes' | 'tweet' | 'photo' | 'clean' | 'frame' | 'poster' | 'editorial' | 'chat' | 'checklist' | 'spotlight';
 export type CardProps = {
   template?: Template;
   role?: 'cover' | 'point' | 'stat' | 'quote' | 'cta';
@@ -320,7 +324,216 @@ const Poster: React.FC<{l: Look}> = ({l}) => {
   );
 };
 
-const looks = {bold: Bold, notes: Notes, tweet: Tweet, photo: Photo, clean: Clean, frame: Frame, poster: Poster};
+/** Largest type that keeps text inside a w x h box: no word wider than the box and no more lines than fit. */
+const sizeFor = (text: string, w: number, h: number, big: number, small: number, lh = 1.08) => {
+  const cw = 0.56, longest = Math.max(1, ...text.split(/\s+/).map((x) => x.length));
+  return Math.round(Math.max(small, Math.min(big, w / (longest * cw), Math.sqrt((w * h) / (Math.max(1, text.length) * cw * lh * 1.3)))));
+};
+const Tick: React.FC<{size: number; color: string; weight?: number}> = ({size, color, weight = 3.2}) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={weight} strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.8l4.4 4.4L19 7.4" /></svg>
+);
+/** The one orange button, used on the last page of the new looks. */
+const Follow: React.FC<{l: Look; size?: number}> = ({l, size = 46}) => (l.handle ? (
+  <div style={{display: 'inline-flex', alignItems: 'center', gap: size * 0.4, background: l.b.accent, color: '#fff', fontSize: size, fontWeight: 800, padding: `${Math.round(size * 0.56)}px ${Math.round(size * 1.1)}px`, borderRadius: 999, whiteSpace: 'nowrap'}}>Follow {l.handle} <Arrow color="#fff" size={size * 0.65} /></div>
+) : null);
+/** The speaker's face in a circle, cut from the 4:5 photo so the face sits in the middle. Falls back to the square face crop. */
+const FaceCircle: React.FC<{l: Look; size: number; zoom?: number; duotone?: boolean; style?: React.CSSProperties}> = ({l, size, zoom = 1.5, duotone, style}) => {
+  if (!l.photo && !l.avatar) return null;
+  const w = size * zoom, h = w * 1.25;
+  const top = Math.max(size - h, Math.min(0, size / 2 - (l.faceY ?? 0.45) * h));
+  const tone = duotone ? 'grayscale(1) brightness(1.55) contrast(1.25)' : undefined;
+  return (
+    <div style={{position: 'relative', flex: 'none', width: size, height: size, borderRadius: '50%', overflow: 'hidden', background: l.b.ink, ...style}}>
+      {l.photo ? <Img src={staticFile(l.photo)} style={{position: 'absolute', left: (size - w) / 2, top, width: w, height: h, objectFit: 'cover', filter: tone}} /> : <Img src={staticFile(l.avatar!)} style={{width: '100%', height: '100%', objectFit: 'cover', filter: tone}} />}
+      {duotone && <div style={{position: 'absolute', inset: 0, background: l.b.ink, mixBlendMode: 'screen'}} />}
+    </div>
+  );
+};
+const label = (l: Look) => (l.role === 'stat' ? 'THE NUMBER' : l.role === 'quote' ? 'WORTH SAVING' : `POINT ${two(l.i)}`);
+
+/** A magazine page: warm paper, thin rules that run from page to page, a large page number and a pull quote. */
+const Editorial: React.FC<{l: Look}> = ({l}) => {
+  const {b} = l;
+  const paper = '#F6F6F4', ink = b.ink, soft = alpha(ink, 0.6);
+  const caps: React.CSSProperties = {fontSize: 26, fontWeight: 700, letterSpacing: '.22em', textTransform: 'uppercase'};
+  const under: React.CSSProperties = {background: `linear-gradient(transparent 88%, ${b.accent} 88%, ${b.accent} 96%, transparent 96%)`};
+  const inner = !l.first && l.n > 1 && l.role !== 'cta';
+  const pull = l.role === 'quote' || l.n < 2;
+  const L = l.first || l.n < 2 ? 88 : 0, R = l.last || l.n < 2 ? 88 : 0;
+  const byline = (
+    <div style={{display: 'flex', alignItems: 'center', gap: 30}}>
+      <FaceCircle l={l} size={pull ? 150 : 190} duotone style={{border: `3px solid ${ink}`}} />
+      <div><div style={{fontSize: 38, fontWeight: 900}}>{l.speaker || b.name}</div>{l.n > 1 && (l.footer || l.handle) && <div style={{...caps, color: soft, marginTop: 8}}>{l.footer || l.handle}</div>}</div>
+    </div>
+  );
+  return (
+    <AbsoluteFill style={{background: paper, color: ink}}>
+      <div style={{position: 'absolute', left: L, right: R, top: 76, height: 6, background: ink}} />
+      <div style={{position: 'absolute', left: L, right: R, top: 90, height: 2, background: ink}} />
+      <div style={{position: 'absolute', left: 88, right: 88, top: 118, display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
+        <Logo height={72} />
+        <div style={{...caps, color: soft}}>{l.n > 1 ? `${b.name} · ${two(l.i + 1)}/${two(l.n)}` : b.name}</div>
+      </div>
+      <div style={{position: 'absolute', left: L, right: R, top: 216, height: 2, background: alpha(ink, 0.25)}} />
+      {inner && (
+        <div style={{position: 'absolute', left: 88, right: 88, top: 262, display: 'flex', alignItems: 'flex-end', gap: 30}}>
+          <div style={{fontFamily: HEAD, fontSize: l.stat ? 130 : 230, lineHeight: 0.8, fontWeight: 800, letterSpacing: '-.04em', color: 'transparent', WebkitTextStroke: `${l.stat ? 3 : 4}px ${ink}`}}>{two(l.i + 1)}</div>
+          <div style={{...caps, color: b.accentInk, paddingBottom: 6}}>{label(l)}</div>
+          <div style={{flex: 1, height: 2, background: alpha(ink, 0.25), marginBottom: 16}} />
+        </div>
+      )}
+      <div style={{position: 'absolute', left: 88, right: 88, top: inner ? (l.stat ? 410 : 510) : 262, bottom: 196, display: 'flex', flexDirection: 'column', justifyContent: inner ? 'flex-start' : 'center'}}>
+        {l.first && <div style={{...caps, color: b.accentInk, marginBottom: 34}}>{l.speaker ? `In ${l.speaker.split(' ')[0]}'s words` : b.name}</div>}
+        {pull && l.role !== 'cta' && <div style={{fontFamily: HEAD, fontSize: 230, lineHeight: 0.72, height: 112, fontWeight: 800, color: ink}}>“</div>}
+        {l.stat && <div style={{fontFamily: HEAD, fontSize: Math.min(280, 1700 / l.stat.length), fontWeight: 800, letterSpacing: '-.05em', lineHeight: 0.95, marginBottom: 26}}>{l.stat}</div>}
+        <div style={{fontFamily: HEAD, fontWeight: 800, lineHeight: 1.1, letterSpacing: TIGHT, textWrap: 'balance' as never, fontSize: l.stat ? sizeFor(l.text, 904, 220, 66, 44, 1.1) : l.role === 'cta' ? sizeFor(l.text, 904, 400, 112, 60, 1.1) : l.first ? sizeFor(l.text, 904, 430, 128, 62, 1.1) : pull ? sizeFor(l.text, 904, 440, 96, 52, 1.1) : sizeFor(l.text, 904, 500, 100, 52, 1.1)}}>
+          <Marked text={l.text} mark={l.highlight} style={under} />
+        </div>
+        {l.role === 'cta' && <div style={{marginTop: 48}}><Follow l={l} /></div>}
+        {(l.first || pull || l.role === 'cta') && (l.photo || l.avatar) && <div style={{marginTop: 54, paddingTop: 40, borderTop: `2px solid ${alpha(ink, 0.25)}`}}>{byline}</div>}
+      </div>
+      <div style={{position: 'absolute', left: L, right: R, bottom: 150, height: 2, background: ink}} />
+      <Foot l={l} ink={alpha(ink, 0.7)} hi={b.accentInk} />
+    </AbsoluteFill>
+  );
+};
+
+/** Split a long line into two message bubbles at a comma or full stop, never inside the marked words. Every word stays. */
+const bubbles = (text: string, mark?: string) => {
+  if (text.length < 50) return [text];
+  const a = mark ? text.indexOf(mark) : -1, z = a < 0 ? -1 : a + mark!.length;
+  let best = -1, gap = Infinity;
+  for (const m of text.matchAll(/[.!?,;:] /g)) {
+    const cut = m.index! + 2;
+    if ((cut > a && cut < z) || cut < 16 || text.length - cut < 16) continue;
+    const d = Math.abs(cut - text.length / 2);
+    if (d < gap) { gap = d; best = cut; }
+  }
+  return best < 0 ? [text] : [text.slice(0, best).trimEnd(), text.slice(best)];
+};
+/** The line as messages from the speaker on a plain thread. Our own drawing, not any app's screen. */
+const Chat: React.FC<{l: Look}> = ({l}) => {
+  const {b} = l;
+  const ink = b.ink, soft = alpha(ink, 0.6), wide = 860;
+  const parts = l.stat || l.first || l.role === 'cta' ? [l.text] : bubbles(l.text, l.highlight);
+  const boxH = l.stat ? 300 : parts.length > 1 ? 230 : 560;
+  const size = Math.min(...parts.map((t) => sizeFor(t, wide - 100, boxH, l.first || l.role === 'cta' ? 98 : l.stat ? 64 : 84, 44, 1.12)));
+  const bubble = (lastOne: boolean): React.CSSProperties => ({alignSelf: 'flex-start', maxWidth: wide, background: ink, color: '#fff', padding: '34px 50px 40px', borderRadius: 52, borderBottomLeftRadius: lastOne ? 12 : 52, fontFamily: HEAD, fontWeight: 800, lineHeight: 1.12, letterSpacing: TIGHT, fontSize: size, textWrap: 'pretty' as never});
+  return (
+    <AbsoluteFill style={{background: b.paper, color: ink}}>
+      <div style={{position: 'absolute', left: 0, right: 0, top: 0, height: 216, background: '#fff', borderBottom: `2px solid ${alpha(ink, 0.1)}`, display: 'flex', alignItems: 'center', gap: 26, padding: '20px 72px 0'}}>
+        {l.avatar ? <Img src={staticFile(l.avatar)} style={{width: 108, height: 108, borderRadius: '50%', objectFit: 'cover'}} /> : <div style={{width: 108, height: 108, borderRadius: '50%', background: ink}} />}
+        <div style={{flex: 1}}>
+          <div style={{fontSize: 42, fontWeight: 900}}>{l.speaker || b.name}</div>
+          <div style={{fontSize: 30, fontWeight: 500, color: soft}}>{l.handle || l.footer}</div>
+        </div>
+        <Logo height={76} />
+      </div>
+      {l.n > 1 && <div style={{position: 'absolute', left: 0, right: 0, top: 250, display: 'flex', justifyContent: 'center'}}><div style={{fontSize: 26, fontWeight: 700, color: soft, background: alpha(ink, 0.07), padding: '8px 26px', borderRadius: 999}}>{l.i + 1} of {l.n}</div></div>}
+      <div style={{position: 'absolute', left: 72, right: 72, top: l.n > 1 ? 320 : 260, bottom: 196, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 16}}>
+        {l.stat && (
+          <div style={{position: 'relative', alignSelf: 'flex-start', background: '#fff', border: `6px solid ${ink}`, borderRadius: 52, padding: '22px 52px 30px', fontFamily: HEAD, fontWeight: 800, letterSpacing: '-.05em', lineHeight: 1, fontSize: Math.min(210, 1250 / l.stat.length), boxShadow: `0 18px 40px ${alpha(ink, 0.14)}`}}>
+            {l.stat}
+            <div style={{position: 'absolute', right: -14, top: -14, width: 44, height: 44, borderRadius: '50%', background: b.accent, border: `6px solid ${b.paper}`}} />
+          </div>
+        )}
+        {parts.map((t, k) => <div key={k} style={bubble(k === parts.length - 1)}><Marked text={t} mark={l.highlight} style={{color: b.accentSoft}} /></div>)}
+        {l.n > 1 && !l.last && <div style={{alignSelf: 'flex-start', display: 'flex', gap: 12, background: alpha(ink, 0.09), padding: '28px 34px', borderRadius: 44, borderBottomLeftRadius: 12, marginTop: 6}}>{[0.3, 0.45, 0.6].map((o) => <div key={o} style={{width: 20, height: 20, borderRadius: '50%', background: alpha(ink, o)}} />)}</div>}
+        {l.role === 'cta' && <div style={{alignSelf: 'flex-end', marginTop: 26}}><Follow l={l} size={44} /></div>}
+      </div>
+      <div style={{position: 'absolute', left: 72, right: 72, bottom: 64, height: 92, borderRadius: 999, background: '#fff', border: `2px solid ${alpha(ink, 0.14)}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 40px', fontSize: 30, fontWeight: 700}}>
+        <span style={{color: soft}}>{l.n > 1 && !l.last ? l.handle || l.speaker || b.name : l.footer || l.handle}</span>
+        {l.n > 1 && !l.last ? <span style={{display: 'flex', alignItems: 'center', gap: 14, letterSpacing: '.14em', fontWeight: 900}}>SWIPE <Arrow color={ink} size={30} /></span> : <span style={{color: soft}}>{l.n > 1 ? l.handle : ''}</span>}
+      </div>
+    </AbsoluteFill>
+  );
+};
+
+/** A numbered step on a path that runs from page to page, with a tick for every page already read. */
+const Checklist: React.FC<{l: Look}> = ({l}) => {
+  const {b, W} = l;
+  const ink = b.ink, D = 220, cy = 400, done = l.role === 'cta';
+  const node = 44, span = l.n > 1 ? (W - 176 - node) / (l.n - 1) : 0;
+  const inBox = W - 176 - 112;
+  return (
+    <AbsoluteFill style={{background: b.paper, color: ink}}>
+      <div style={{position: 'absolute', top: 76, left: 88, right: 88, display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}><Logo height={80} /><Counter l={l} color={alpha(ink, 0.55)} /></div>
+      {l.n > 1 && (
+        <div style={{position: 'absolute', left: 88, right: 88, top: 196, height: node}}>
+          <div style={{position: 'absolute', left: node / 2, right: node / 2, top: node / 2 - 2, height: 4, background: alpha(ink, 0.15)}} />
+          <div style={{position: 'absolute', left: node / 2, width: span * l.i, top: node / 2 - 2, height: 4, background: ink}} />
+          {Array.from({length: l.n}, (_, k) => {
+            const ticked = k < l.i || (done && k === l.i), here = k === l.i && !done;
+            return (
+              <div key={k} style={{position: 'absolute', left: k * span, top: 0, width: node, height: node, borderRadius: '50%', boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center', background: ticked ? ink : '#fff', border: `${here ? 5 : 3}px solid ${ticked || here ? ink : alpha(ink, 0.22)}`}}>
+                {ticked ? <Tick size={26} color="#fff" weight={3.6} /> : here ? <div style={{width: 16, height: 16, borderRadius: '50%', background: b.accent}} /> : null}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {l.n > 1 && <div style={{position: 'absolute', left: l.first ? 88 + D / 2 : 0, right: l.last ? W - 88 - D / 2 : 0, top: cy - 3, height: 6, background: `repeating-linear-gradient(90deg, ${alpha(ink, 0.22)} 0 22px, transparent 22px 44px)`}} />}
+      <div style={{position: 'absolute', left: 88, top: cy - D / 2, width: D, height: D, borderRadius: '50%', background: ink, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: `0 0 0 14px ${b.paper}, 0 24px 50px ${alpha(ink, 0.25)}`}}>
+        {done ? <Tick size={130} color="#fff" /> : l.first && (l.photo || l.avatar) ? <FaceCircle l={l} size={D - 16} zoom={1.45} /> : l.first || l.n < 2 ? <div style={{fontFamily: HEAD, fontSize: 250, fontWeight: 800, lineHeight: 0.7, height: 96}}>“</div> : <div style={{fontFamily: HEAD, fontSize: l.i > 9 ? 110 : 140, fontWeight: 800, letterSpacing: '-.04em', lineHeight: 1}}>{l.i}</div>}
+      </div>
+      {!l.first && !done && <div style={{position: 'absolute', left: 88 + D + 40, top: cy - 19, lineHeight: '38px', fontSize: 28, fontWeight: 800, letterSpacing: '.18em', color: alpha(ink, 0.6), background: b.paper, padding: '0 14px'}}>{l.n > 1 ? (l.role === 'stat' ? 'THE NUMBER' : `STEP ${two(l.i)}`) : 'WORTH SAVING'}</div>}
+      <div style={{position: 'absolute', left: 88, right: 88, top: cy + D / 2 + 50, bottom: 190, display: 'flex', flexDirection: 'column', justifyContent: 'center'}}>
+        <div style={{background: '#fff', borderRadius: 32, border: `2px solid ${alpha(ink, 0.1)}`, boxShadow: `0 20px 50px ${alpha(ink, 0.08)}`, padding: '52px 56px 56px'}}>
+          {l.stat && <div style={{fontFamily: HEAD, fontSize: Math.min(230, 1400 / l.stat.length), fontWeight: 800, letterSpacing: '-.05em', lineHeight: 0.95, marginBottom: 26}}>{l.stat}</div>}
+          <div style={{display: 'flex', gap: 30, alignItems: 'flex-start'}}>
+            {!done && <div style={{flex: 'none', width: 68, height: 68, marginTop: 8, borderRadius: 18, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center', background: l.first ? '#fff' : ink, border: `5px solid ${ink}`}}>{!l.first && <Tick size={44} color="#fff" weight={3.4} />}</div>}
+            <div style={{fontFamily: HEAD, fontWeight: 800, lineHeight: 1.1, letterSpacing: TIGHT, textWrap: 'balance' as never, fontSize: l.stat ? sizeFor(l.text, inBox - 98, 190, 58, 40, 1.1) : done ? sizeFor(l.text, inBox, 260, 96, 54, 1.1) : sizeFor(l.text, inBox - 98, 400, l.first ? 96 : 84, 46, 1.1)}}>
+              <Marked text={l.text} mark={l.highlight} style={{color: b.accentInk}} />
+            </div>
+          </div>
+          {done && <div style={{marginTop: 40}}><Follow l={l} size={42} /></div>}
+        </div>
+      </div>
+      <Foot l={l} ink={alpha(ink, 0.7)} hi={b.accentInk} />
+    </AbsoluteFill>
+  );
+};
+
+/** The speaker on a dark stage with a soft white light behind, the line beside them. No orange glow; the big number is white. */
+const Spotlight: React.FC<{l: Look}> = ({l}) => {
+  const {b, W, H} = l;
+  const top = l.role === 'cta', px = 0.765;
+  const ph = H * (top ? 0.5 : l.stat ? 0.47 : 0.52), col = 486;
+  const lightY = l.cutout ? Math.round((1 - (ph * 0.62) / H) * 100) : 60;
+  const circle = l.stat || top ? 400 : 440;
+  return (
+    <AbsoluteFill style={{background: b.deep, color: b.foreground}}>
+      <div style={{position: 'absolute', inset: 0, background: `radial-gradient(circle at ${px * 100}% ${lightY}%, rgba(255,255,255,.44) 0%, rgba(255,255,255,.16) 22%, rgba(255,255,255,0) 54%)`}} />
+      {l.cutout ? (
+        <>
+          <Img src={staticFile(l.cutout)} style={{position: 'absolute', left: W * px - W / 2, bottom: 0, width: W, height: ph, objectFit: 'contain', objectPosition: 'center bottom', filter: 'brightness(1.12) drop-shadow(0 12px 30px rgba(0,0,0,.4))'}} />
+          <div style={{position: 'absolute', left: 0, top: 0, bottom: 0, width: W * 0.6, background: `linear-gradient(90deg, ${b.deep} 0%, ${alpha(b.deep, 0.9)} 45%, ${alpha(b.deep, 0)} 100%)`}} />
+          <div style={{position: 'absolute', left: 0, right: 0, bottom: 0, height: 340, background: `linear-gradient(${alpha(b.deep, 0)} 0%, ${alpha(b.deep, 0.95)} 58%, ${b.deep} 100%)`}} />
+        </>
+      ) : (
+        <FaceCircle l={l} size={circle} zoom={1.35} style={{position: 'absolute', left: W * px - circle / 2, top: H * 0.6 - circle / 2, background: 'transparent', WebkitMaskImage: 'radial-gradient(circle, #000 60%, transparent 71%)', maskImage: 'radial-gradient(circle, #000 60%, transparent 71%)'}} />
+      )}
+      <div style={{position: 'absolute', top: 84, left: 88, right: 88, display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}><Logo height={88} /><Counter l={l} color={alpha(b.foreground, 0.6)} /></div>
+      {l.stat && <div style={{position: 'absolute', left: 88, right: 88, top: 226, fontFamily: HEAD, fontSize: Math.min(250, 1600 / l.stat.length), fontWeight: 800, letterSpacing: '-.05em', lineHeight: 0.95, color: '#fff'}}>{l.stat}</div>}
+      {top ? (
+        <div style={{position: 'absolute', left: 88, right: 88, top: 236}}>
+          <div style={{fontFamily: HEAD, fontWeight: 800, lineHeight: 1.06, letterSpacing: TIGHT, textWrap: 'balance' as never, fontSize: sizeFor(l.text, 904, 250, 100, 56)}}>{l.text}</div>
+          <div style={{marginTop: 36}}><Follow l={l} size={42} /></div>
+        </div>
+      ) : (
+        <div style={{position: 'absolute', left: 88, width: col, top: l.stat ? 226 + Math.min(250, 1600 / l.stat.length) + 20 : 220, bottom: 200, display: 'flex', flexDirection: 'column', justifyContent: l.stat ? 'flex-start' : 'center'}}>
+          {!l.stat && <div style={{display: 'flex', alignItems: 'center', gap: 16, fontSize: 28, fontWeight: 800, letterSpacing: '.18em', color: alpha(b.foreground, 0.65), marginBottom: 30, textTransform: 'uppercase'}}><div style={{flex: 'none', width: 16, height: 16, borderRadius: 8, background: b.accentSoft}} />{l.first || l.n < 2 ? l.speaker || b.name : label(l)}</div>}
+          <div style={{fontFamily: HEAD, fontWeight: 800, lineHeight: 1.07, letterSpacing: TIGHT, textWrap: (l.text.length > 60 ? 'pretty' : 'balance') as never, fontSize: Math.min(sizeFor(l.text, col, l.stat ? 520 : 700, 100, 44, 1.07), fit(l.text.length, 100, 50, l.stat ? 20 : 28))}}>
+            <Marked text={l.text} mark={l.highlight} style={{color: b.accentSoft}} />
+          </div>
+        </div>
+      )}
+      <Foot l={l} ink={alpha(b.foreground, 0.75)} hi={b.accentSoft} />
+    </AbsoluteFill>
+  );
+};
+
+const looks = {bold: Bold, notes: Notes, tweet: Tweet, photo: Photo, clean: Clean, frame: Frame, poster: Poster, editorial: Editorial, chat: Chat, checklist: Checklist, spotlight: Spotlight};
 
 /** One still: a quote card or a carousel page. Rendered by scripts/cards.mjs. */
 export const Card: React.FC<CardProps> = (p) => {

@@ -2,7 +2,8 @@
 
 Picks strong standalone sentences for quote cards, takes the best short section for the carousel, and
 grabs sharp frames with the speaker's face and eyes visible. Then it renders PNGs with your logo in one
-of seven looks: bold, notes, tweet, photo, clean, frame or poster (--template all renders every look so you can choose).
+of eleven looks: bold, notes, tweet, photo, clean, frame, poster, editorial, chat, checklist or spotlight
+(--template all renders every look so you can choose).
 The last carousel page is your call to action, set as cta_slide in brand.config.json.
 The picks come from wording, not predicted results. Edit plan.json and run
 again with --check to change them ("photo": "auto" grabs a new frame). Every line must still be in the transcript. Nothing is published.
@@ -19,6 +20,7 @@ from clip_candidates import DEPENDENT, candidates
 from hooks import score
 from multiply_content import norm, sentences
 
+LOOKS = ['bold', 'notes', 'tweet', 'photo', 'clean', 'frame', 'poster', 'editorial', 'chat', 'checklist', 'spotlight']
 NUMBER = re.compile(r'\$?\d[\d,]*(?:\.\d+)?%?(?: (?:days|hours|months|years|reviews|leads))?')
 
 
@@ -267,7 +269,7 @@ def main(argv=None):
     p.add_argument('video'); p.add_argument('transcript'); p.add_argument('output')
     p.add_argument('--speaker', default=''); p.add_argument('--quotes', type=int, default=4)
     p.add_argument('--section', nargs=2, type=float, metavar=('START', 'END'), help='Part of the video to use for the carousel')
-    p.add_argument('--template', choices=['bold', 'notes', 'tweet', 'photo', 'clean', 'frame', 'poster', 'all'], help='Look of the cards. all renders every look so you can choose.')
+    p.add_argument('--template', choices=LOOKS + ['all'], help='Look of the cards. all renders every look so you can choose.')
     p.add_argument('--size', choices=['portrait', 'square', 'story'], default='portrait')
     p.add_argument('--plan-only', action='store_true', help='Write plan.json and the photos, but do not render yet')
     p.add_argument('--check', action='store_true', help='Check an edited plan against the transcript and render it again')

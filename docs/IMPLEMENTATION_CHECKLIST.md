@@ -33,7 +33,11 @@
 - [x] Full integration test, renders and README previews on synthetic footage
 - [x] White label setup script
 - [x] One command from raw footage to shorts, full video, cards, captions and a schedule (run.py), run on the real 3:55 talk
-- [x] Seven carousel and quote card looks: bold, notes, tweet, photo, clean, frame and poster, all on the brand guide colors
+- [x] Eleven carousel and quote card looks: bold, notes, tweet, photo, clean, frame, poster, editorial, chat, checklist and spotlight, all on the brand guide colors
+- [x] Local app (scripts/app.py): drop a video, watch progress, review, approve, save drafts or schedule, add results
+- [x] Brand word list that corrects mis-heard names; clip picker marks down broken promises and unfinished lists
+- [ ] App clicked through by a person with a real upload and a real send
+- [ ] Per-run brand switching in the app (one shared brand file today)
 - [x] Flattering photo picker: frames from pauses, eyes open, mouth closed, no hand over the face
 - [x] Asset library (scripts/assets.py): folders, links and live page screenshots into one searchable, rights-tracked folder
 - [x] Learning from results (scripts/learn.py): records posts, reads export files, changes defaults only with enough data, retention drop-offs mapped to words

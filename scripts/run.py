@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import bad_takes, clip_candidates, content_pack, learn, level_speech  # noqa: E402
 from multiply_content import sentences  # noqa: E402
 
-LOOKS = ['bold', 'notes', 'tweet', 'photo', 'clean', 'frame', 'poster']
+LOOKS = ['bold', 'notes', 'tweet', 'photo', 'clean', 'frame', 'poster', 'editorial', 'chat', 'checklist', 'spotlight']
 SHORT_ON = ['instagram', 'facebook', 'tiktok', 'youtube']
 IMAGE_ON = ['instagram', 'facebook', 'linkedin']
 

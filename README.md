@@ -32,6 +32,14 @@ npm run render      # render the demo, no footage needed
 npm run dashboard   # review and approve edits in the browser
 ```
 
+## No terminal: the app
+
+```sh
+python scripts/app.py --open
+```
+
+A page opens in your browser, on this computer only. Drop a video in, pick the options, watch the steps tick off, review every post, approve, then save drafts or schedule. Nothing is sent until the schedule is approved, and scheduling asks you to type SCHEDULE first. See [the app guide](docs/APP.md).
+
 ## One command: footage in, posts out
 
 ```sh
@@ -42,7 +50,7 @@ It removes clear mistakes and dead air, then makes:
 
 - **Shorts** with captions and your logo, in YouTube, TikTok and Instagram versions
 - **The full video** with graphics (widescreen footage)
-- **Quote cards and a carousel** in one of seven looks: `--template bold`, `notes`, `tweet`, `photo`, `clean`, `frame` or `poster`. Photos of you are taken from moments when you pause, with eyes open and no hand in front of your face
+- **Quote cards and a carousel** in one of eleven looks: `--template bold`, `notes`, `tweet`, `photo`, `clean`, `frame`, `poster`, `editorial`, `chat`, `checklist` or `spotlight`. Photos of you are taken from moments when you pause, with eyes open, mouth closed and no hand near your face
 - **A posting schedule** with a caption and a date for every post
 
 Open `out/runs/<name>/index.html` to watch, edit and approve. Nothing is posted until you approve and send:
@@ -56,6 +64,8 @@ python scripts/social_drafts.py plan out/runs/<name>/schedule.json --send --sche
 Sending needs three values in your environment: `HIGHLEVEL_TOKEN`, `HIGHLEVEL_LOCATION_ID` and `HIGHLEVEL_USER_ID`. Never put them in a file in this repository.
 
 The automatic picks are a first pass. An AI agent or a person should check them: see [the workflow skill](.agents/skills/raw-to-posts/SKILL.md). Each step also runs on its own; the [tool guide](docs/TOOLS.md) lists them.
+
+Names the transcriber gets wrong can be fixed for good: add them to `vocabulary` in brand.config.json, like `"Corey Ridge": "Quarry Ridge"`.
 
 Face tracking, photos on cards and cutouts need `pip install -r requirements-media.txt`.
 
@@ -106,7 +116,7 @@ All scenes and cards read brand.config.json: colors, fonts, logo, website and ha
 
 ## Status
 
-Beta. The workflow passes automated tests on synthetic footage. One real phone recording (2:30, one speaker) went from transcript to finished vertical short in December 2026. An AI agent planned the cuts and graphics, and a person should still watch every video with sound before posting. A real 3:55 widescreen talk also went through the review page and the long video composition. B-roll, motion cards and the letter deck were tried on a section of it. Multiple cameras were tested on a staged conversation cut from real recordings. One text-only HighLevel draft has been saved to a real account. The learning step has been tested on sample numbers only: no real results have been fed in yet. See the [checklist](docs/IMPLEMENTATION_CHECKLIST.md) and [audit](docs/AUDIT.md) for known limits.
+Beta. The workflow passes automated tests on synthetic footage. One real phone recording (2:30, one speaker) went from transcript to finished vertical short in December 2026. An AI agent planned the cuts and graphics, and a person should still watch every video with sound before posting. A real 3:55 widescreen talk also went through the review page and the long video composition. B-roll, motion cards and the letter deck were tried on a section of it. Multiple cameras were tested on a staged conversation cut from real recordings. One text-only HighLevel draft has been saved to a real account. The learning step has been tested on sample numbers only: no real results have been fed in yet. The app has been tested with stand-in commands and opened on one real run; uploading, starting a run and sending from the app have not been clicked through by a person yet. See the [checklist](docs/IMPLEMENTATION_CHECKLIST.md) and [audit](docs/AUDIT.md) for known limits.
 
 ## Licensing
 

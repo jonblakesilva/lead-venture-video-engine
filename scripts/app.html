@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Video to posts</title>
+<style>
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#F8F9FA;color:#0F1E4A;font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:#13151D;color:#fff;padding:18px 20px}
+header div{width:min(100%,860px);margin:0 auto;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;justify-content:space-between}
+header h1{font-size:22px;margin:0;letter-spacing:-.01em}
+header p{margin:0;color:#c3cad8;font-size:15px}
+main{width:min(100% - 28px,860px);margin:0 auto;padding:22px 0 60px;display:grid;gap:18px}
+section{background:#fff;border:1px solid #e3e6ec;border-radius:16px;padding:22px}
+h2{font-size:21px;margin:0 0 4px;letter-spacing:-.01em}
+h3{font-size:18px;margin:0;overflow-wrap:anywhere}
+p{margin:6px 0}
+.soft{color:#4a5674;font-size:15px}
+label,legend{display:block;font-weight:600;margin:0 0 6px;padding:0}
+.hint{display:block;font-weight:400;color:#4a5674;font-size:14px;margin-top:4px}
+input,select,button,textarea{font:inherit;color:inherit}
+input[type=text],input[type=date],input[type=time],select{width:100%;min-height:48px;padding:10px 12px;border:1px solid #b9c0cf;border-radius:10px;background:#fff}
+input[type=file]{width:100%;font-size:15px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:20px}
+.wide{grid-column:1/-1}
+.drop{display:block;border:2px dashed #8f99b3;border-radius:16px;padding:26px 18px;text-align:center;background:#F8F9FA;cursor:pointer;font-weight:400;margin:14px 0 0}
+.drop b{display:block;font-size:19px}
+.drop.over{border-color:#0F1E4A;background:#E8ECF7}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.drop:focus-within{outline:3px solid #0F1E4A;outline-offset:3px}
+.bar{height:10px;border-radius:999px;background:#e3e6ec;overflow:hidden;margin-top:12px}
+.bar i{display:block;height:100%;width:0;background:#0F1E4A;transition:width .2s}
+.main{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:0 30px;border:0;border-radius:999px;background:#F97316;color:#13151D;font-weight:700;font-size:18px;cursor:pointer}
+.main:disabled{background:#e3e6ec;color:#6b7590;cursor:not-allowed}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 18px;border:1.5px solid #0F1E4A;border-radius:999px;background:#fff;color:#0F1E4A;font-weight:600;font-size:16px;cursor:pointer;text-decoration:none}
+.btn.dark{background:#0F1E4A;color:#fff}
+.btn:disabled{border-color:#c5cbd8;color:#7b849c;background:#F8F9FA;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+:focus-visible{outline:3px solid #0F1E4A;outline-offset:3px}
+header :focus-visible{outline-color:#fff}
+.times{display:flex;flex-wrap:wrap;gap:8px}
+.times input{width:132px}
+ol.steps{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:6px}
+ol.steps li{display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:10px;color:#6b7590}
+ol.steps li::before{content:"";flex:0 0 14px;height:14px;border-radius:50%;border:2px solid #b9c0cf}
+ol.steps li.done{color:#0F1E4A}
+ol.steps li.done::before{background:#15803d;border-color:#15803d}
+ol.steps li.current{background:#E8ECF7;color:#0F1E4A;font-weight:700}
+ol.steps li.current::before{background:#0F1E4A;border-color:#0F1E4A;animation:pulse 1.2s infinite}
+ol.steps li.skipped{text-decoration:line-through}
+ol.steps li small{font-weight:400;color:#4a5674;margin-left:auto;text-align:right}
+@keyframes pulse{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){ol.steps li.current::before{animation:none}.bar i{transition:none}}
+.job{border-top:1px solid #e3e6ec;padding-top:16px;margin-top:16px}
+.job:first-of-type{border-top:0;padding-top:0}
+.tag{display:inline-block;padding:3px 12px;border-radius:999px;font-size:14px;font-weight:600;background:#E8ECF7;color:#0F1E4A;white-space:nowrap}
+.tag.ok{background:#dcfce7;color:#14532d}
+.tag.warn{background:#fee2e2;color:#7f1d1d}
+.run{border:1px solid #e3e6ec;border-radius:16px;padding:18px;margin-top:14px;display:grid;gap:12px;scroll-margin-top:16px}
+.run .top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between}
+code{font:14px ui-monospace,SFMono-Regular,Menlo,monospace;background:#F8F9FA;border:1px solid #e3e6ec;border-radius:6px;padding:2px 6px;overflow-wrap:anywhere}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:#13151D;color:#fff;border-radius:12px;padding:14px;max-height:320px;overflow:auto}
+pre:empty{display:none}
+.box{background:#F8F9FA;border:1px solid #e3e6ec;border-radius:12px;padding:14px;display:grid;gap:10px}
+.note{background:#E8ECF7;border:1px solid #b9c0cf;border-radius:12px;padding:12px 14px;color:#0F1E4A}
+.problem{background:#fee2e2;border:1px solid #fca5a5;border-radius:12px;padding:12px 14px;color:#7f1d1d;white-space:pre-wrap;overflow-wrap:anywhere}
+details summary{cursor:pointer;font-weight:600;padding:6px 0}
+[hidden]{display:none!important}
+footer{width:min(100% - 28px,860px);margin:0 auto 40px;color:#4a5674;font-size:15px}
+@media(max-width:640px){ol.steps li{flex-wrap:wrap}ol.steps li small{flex-basis:100%;margin-left:26px;text-align:left}.grid{grid-template-columns:1fr}section{padding:18px}.main{width:100%}.run .btn{flex:1 1 100%}}
+</style>
+<header><div><h1>Video to posts</h1><p id="brandline">Runs on this computer only</p></div></header>
+<main>
+
+<section aria-labelledby="h-new">
+  <h2 id="h-new">Turn a video into posts</h2>
+  <p class="soft">Add one video of you talking. You get shorts, quote cards, a carousel and a posting plan. Nothing is posted until you say so.</p>
+  <label class="drop" id="drop">
+    <input type="file" id="file" accept=".mp4,.mov,.m4v,.webm,video/mp4,video/quicktime,video/webm">
+    <b>Drop your video here</b>
+    <span>or click to choose a file. MP4, MOV, M4V or WEBM, up to 4 GB.</span>
+  </label>
+  <div class="bar" id="bar" hidden><i></i></div>
+  <p id="filemsg" role="status" class="soft"></p>
+  <div id="earlier" hidden style="margin-top:10px">
+    <label for="pick">Or use a video you added before</label>
+    <select id="pick"></select>
+  </div>
+
+  <form id="form" class="grid" novalidate>
+    <div>
+      <label for="speaker">Speaker name</label>
+      <input type="text" id="speaker" maxlength="80" autocomplete="name" placeholder="Your name">
+      <span class="hint">Shown on the cards and the full video.</span>
+    </div>
+    <div>
+      <label for="name">Name for this run</label>
+      <input type="text" id="name" maxlength="60" placeholder="Uses the file name">
+      <span class="hint">This becomes the folder name.</span>
+    </div>
+    <div>
+      <label for="shorts">How many shorts</label>
+      <select id="shorts"><option>0</option><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option></select>
+    </div>
+    <div>
+      <label for="style">Shorts style</label>
+      <select id="style">
+        <option value="auto">Let my results decide</option>
+        <option value="overlay">Overlay: graphics float over you</option>
+        <option value="split">Split: graphics in a panel above you</option>
+      </select>
+    </div>
+    <div>
+      <label for="look">Card look</label>
+      <select id="look"><option value="auto">Let my results decide</option></select>
+      <span class="hint">The style of the quote cards and carousel.</span>
+    </div>
+    <div>
+      <label for="start">First posting day</label>
+      <input type="date" id="start">
+      <span class="hint">Leave empty to start tomorrow.</span>
+    </div>
+    <div>
+      <label for="t0">Posting time each day</label>
+      <div class="times" id="times"><input type="time" id="t0" aria-label="Posting time 1"></div>
+      <span class="hint">Leave empty to use your best hour so far, or 12:15. <button type="button" class="btn" id="addtime" style="min-height:34px;padding:0 12px;font-size:14px;margin-top:6px">Add another time</button></span>
+    </div>
+    <div>
+      <label for="zone">Timezone</label>
+      <select id="zone">
+        <option value="America/New_York">Eastern (New York)</option>
+        <option value="America/Chicago">Central (Chicago)</option>
+        <option value="America/Denver">Mountain (Denver)</option>
+        <option value="America/Phoenix">Arizona (Phoenix)</option>
+        <option value="America/Los_Angeles">Pacific (Los Angeles)</option>
+        <option value="America/Anchorage">Alaska</option>
+        <option value="Pacific/Honolulu">Hawaii</option>
+        <option value="America/Toronto">Toronto</option>
+        <option value="America/Vancouver">Vancouver</option>
+        <option value="Europe/London">London</option>
+        <option value="Australia/Sydney">Sydney</option>
+        <option value="UTC">UTC</option>
+      </select>
+    </div>
+    <div class="wide">
+      <label for="brand">Brand</label>
+      <select id="brand" disabled></select>
+      <span class="hint" id="brandhint">Every run uses the brand that is active on this computer. It cannot be changed here.</span>
+    </div>
+    <div class="wide">
+      <button class="main" id="go" disabled>Make my posts</button>
+      <p id="gomsg" role="status" class="soft"></p>
+    </div>
+  </form>
+</section>
+
+<section aria-labelledby="h-work" id="work" hidden>
+  <h2 id="h-work">Working on it</h2>
+  <p class="soft">One video is made at a time. You can leave this page open and come back.</p>
+  <div id="jobs" aria-live="polite"></div>
+</section>
+
+<section aria-labelledby="h-runs">
+  <h2 id="h-runs">Your runs</h2>
+  <p class="soft">Review each run, approve it, then send it to your social planner.</p>
+  <p class="note" id="plannernote" hidden></p>
+  <div id="runs"></div>
+  <p id="noruns" class="soft">No runs yet. Add a video above to make your first one.</p>
+</section>
+
+<section aria-labelledby="h-results">
+  <h2 id="h-results">What is working</h2>
+  <p class="soft">Add your numbers under a run (Add results). This shows which looks, styles and times do best. The next run uses the winners.</p>
+  <p><button class="btn" id="report">Show my results</button></p>
+  <pre id="reportout" role="status"></pre>
+</section>
+
+<section aria-labelledby="h-lib" id="lib" hidden>
+  <h2 id="h-lib">Asset library</h2>
+  <p class="soft">Browse the photos, screenshots and clips saved on this computer.</p>
+  <p><button class="btn" id="library">Open the library</button> <span id="libmsg" role="status" class="soft"></span></p>
+</section>
+</main>
+<footer>This page works only on this computer. It never posts on its own. Drafts and scheduled posts are sent only when you press the button for them.</footer>
+
+<script>
+const TOKEN='__TOKEN__'
+const $=q=>document.querySelector(q)
+const el=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==''));return n}
+async function api(path,opts={}){
+  let r
+  try{r=await fetch(path,{...opts,headers:{...(opts.method==='POST'?{'X-App-Token':TOKEN}:{}),...(opts.headers||{})}})}
+  catch(e){throw Error('The app is not answering. Check that it is still running on this computer.')}
+  const d=await r.json().catch(()=>({}))
+  if(!r.ok)throw Error(d.error||'Something went wrong. Try again.')
+  return d
+}
+const post=(path,body)=>api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})})
+const clock=s=>{const m=Math.floor(s/60);return m?m+' min '+(s%60)+' s':s+' s'}
+let chosen='', uploading=false, state=null, timer=null
+const cards=new Map()
+
+/* ---- add a video */
+const ready=()=>{$('#go').disabled=!chosen||uploading}
+function upload(file){
+  return new Promise((ok,bad)=>{
+    const x=new XMLHttpRequest()
+    x.open('POST','/api/upload')
+    x.setRequestHeader('X-App-Token',TOKEN);x.setRequestHeader('Content-Type','application/octet-stream');x.setRequestHeader('X-File-Name',encodeURIComponent(file.name))
+    x.upload.onprogress=e=>{if(e.lengthComputable){const pc=Math.round(e.loaded/e.total*100);$('#bar i').style.width=pc+'%';$('#filemsg').textContent='Adding your video: '+pc+'%'}}
+    x.onload=()=>{let d={};try{d=JSON.parse(x.responseText)}catch(e){}x.status<300?ok(d):bad(Error(d.error||'The video could not be added.'))}
+    x.onerror=()=>bad(Error('The upload stopped. Check that the app is still running, then try again.'))
+    x.send(file)
+  })
+}
+async function take(file){
+  if(!file||uploading)return
+  if(!/\.(mp4|mov|m4v|webm)$/i.test(file.name)){$('#filemsg').textContent='That file type is not supported. Use an MP4, MOV, M4V or WEBM video.';return}
+  if(file.size>4*1024**3){$('#filemsg').textContent='That video is over the 4 GB limit. Export a smaller copy and try again.';return}
+  uploading=true;chosen='';ready();$('#bar').hidden=false;$('#bar i').style.width='0'
+  try{
+    const d=await upload(file)
+    chosen=d.file;$('#filemsg').textContent='Ready: '+d.file+' ('+d.mb+' MB)'
+    if(!$('#name').value)$('#name').value=d.suggested
+    $('#pick').value=''
+  }catch(e){$('#filemsg').textContent=e.message}
+  uploading=false;$('#bar').hidden=true;ready();refresh()
+}
+$('#file').onchange=e=>take(e.target.files[0])
+const drop=$('#drop')
+for(const ev of ['dragenter','dragover'])drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')})
+for(const ev of ['dragleave','drop'])drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')})
+drop.addEventListener('drop',e=>take(e.dataTransfer.files[0]))
+window.addEventListener('dragover',e=>e.preventDefault());window.addEventListener('drop',e=>e.preventDefault())
+$('#pick').onchange=e=>{chosen=e.target.value;$('#filemsg').textContent=chosen?'Ready: '+chosen:'';if(chosen&&!$('#name').value)$('#name').value=chosen.replace(/\.[^.]+$/,'').toLowerCase();ready()}
+$('#addtime').onclick=()=>{const n=$('#times').children.length;if(n>=4)return;const i=el('input',{type:'time'});i.setAttribute('aria-label','Posting time '+(n+1));$('#times').append(i);i.focus();if(n>=3)$('#addtime').hidden=true}
+
+/* ---- start */
+$('#form').onsubmit=async e=>{
+  e.preventDefault()
+  if(!chosen)return
+  const body={file:chosen,name:$('#name').value.trim(),speaker:$('#speaker').value.trim(),shorts:+$('#shorts').value,style:$('#style').value,look:$('#look').value,
+    start:$('#start').value,times:[...$('#times').querySelectorAll('input')].map(i=>i.value).filter(Boolean),timezone:$('#zone').value}
+  $('#go').disabled=true;$('#gomsg').textContent='Starting...'
+  try{
+    const d=await post('/api/start',body)
+    $('#gomsg').textContent=d.ahead?'Added to the line. It starts when the video before it is done.':'Started. Watch the steps below.'
+    $('#name').value='';await refresh();$('#work').scrollIntoView({behavior:'smooth',block:'start'})
+  }catch(err){$('#gomsg').textContent=err.message}
+  ready()
+}
+
+/* ---- progress */
+const WORD={queued:'Waiting in line',running:'Working',done:'Done',failed:'Stopped with a problem',stopped:'Stopped'}
+function drawJobs(jobs){
+  const live=jobs.filter(j=>j.state==='queued'||j.state==='running')
+  const show=[...live,...jobs.filter(j=>!live.includes(j)).slice(-2).reverse()]
+  $('#work').hidden=!show.length
+  const box=$('#jobs');box.replaceChildren()
+  for(const j of show){
+    const top=el('div',{className:'row'},el('h3',{textContent:j.name}),el('span',{className:'tag'+(j.state==='done'?' ok':j.state==='failed'?' warn':''),textContent:WORD[j.state]}),
+      j.elapsed?el('span',{className:'soft',textContent:clock(j.elapsed)}):'')
+    const node=el('div',{className:'job'},top)
+    if(j.state==='running'||j.state==='done'||j.state==='failed'){
+      node.append(el('ol',{className:'steps'},...j.steps.map(s=>{
+        const li=el('li',{className:s.state,textContent:s.label})
+        if(s.state==='current'){li.setAttribute('aria-current','step');if(j.step)li.append(el('small',{textContent:j.step}))}
+        if(s.state==='skipped')li.append(el('small',{textContent:'not needed'}))
+        return li})))
+      if(j.state==='running'&&!j.step)node.append(el('p',{className:'soft',textContent:'Getting ready...'}))
+    }
+    for(const n of j.notes||[])node.append(el('p',{className:'note',textContent:n}))
+    if(j.state==='failed')node.append(el('p',{className:'problem',textContent:'It stopped. Press Make my posts again with the same video and name. It carries on where it left off.\n\n'+(j.problem||'')}))
+    if(j.state==='done')node.append(el('p',{},el('a',{className:'btn dark',href:'/runs/'+j.name+'/',textContent:'Review the posts'})))
+    if(j.state==='queued'||j.state==='running'){
+      const b=el('button',{className:'btn',textContent:j.state==='queued'?'Take out of line':'Stop'})
+      b.onclick=async()=>{if(j.state==='running'&&!confirm('Stop this run? You can start it again later and it carries on.'))return;b.disabled=true;try{await post('/api/jobs/'+j.id+'/cancel')}catch(e){}refresh()}
+      node.append(el('p',{},b))
+    }
+    box.append(node)
+  }
+}
+
+/* ---- runs */
+function runCard(name){
+  const out=el('pre');out.setAttribute('role','status')
+  const title=el('h3',{textContent:name}), tag=el('span',{className:'tag'}), meta=el('p',{className:'soft'})
+  const review=el('a',{className:'btn dark',href:'/runs/'+name+'/',textContent:'Review'})
+  const check=el('button',{className:'btn',textContent:'Check what will be sent'})
+  const drafts=el('button',{className:'btn',textContent:'Save as drafts'})
+  const sched=el('button',{className:'btn',textContent:'Schedule posts'})
+  const why=el('p',{className:'soft'})
+  const word=el('input',{type:'text',autocomplete:'off',spellcheck:false,id:'w-'+name});word.setAttribute('autocapitalize','characters')
+  const goSched=el('button',{className:'btn dark',textContent:'Schedule them now',disabled:true}), cancel=el('button',{className:'btn',textContent:'Cancel'})
+  const confirmBox=el('div',{className:'box',hidden:true},el('label',{htmlFor:'w-'+name,textContent:'Scheduled posts go out on their own at their set times. Type SCHEDULE to go ahead.'}),word,el('div',{className:'row'},goSched,cancel))
+  word.oninput=()=>{goSched.disabled=word.value!=='SCHEDULE'}
+  const buttons=[check,drafts,sched,goSched]
+  let live=false
+  async function send(mode,confirm){
+    if(live)return
+    live=true;sync();out.textContent='Working...'
+    try{
+      const d=await post('/api/runs/'+name+'/send',{mode,confirm})
+      for(;;){
+        const t=await api('/api/tasks/'+d.task)
+        out.textContent=t.lines.join('\n')||'Working...'
+        if(t.state!=='running'){if(t.state==='failed')out.textContent+='\n\nIt did not finish. Read the lines above, fix the problem and try again. Posts already sent are not sent twice.';break}
+        await new Promise(r=>setTimeout(r,1000))
+      }
+    }catch(e){out.textContent=e.message}
+    live=false;sync();refresh()
+  }
+  check.onclick=()=>send('preview')
+  drafts.onclick=()=>send('drafts')
+  sched.onclick=()=>{confirmBox.hidden=false;word.value='';goSched.disabled=true;word.focus()}
+  cancel.onclick=()=>{confirmBox.hidden=true;sched.focus()}
+  goSched.onclick=()=>{confirmBox.hidden=true;send('schedule',word.value)}
+
+  const sfile=el('input',{type:'file',accept:'.json,application/json',id:'s-'+name}), sbtn=el('button',{className:'btn',textContent:'Use this schedule'})
+  sbtn.onclick=async()=>{
+    const f=sfile.files[0];if(!f){out.textContent='Choose the schedule.json file first.';return}
+    try{const d=await post('/api/runs/'+name+'/schedule',JSON.parse(await f.text()));out.textContent=d.approved?'Saved and approved. You can send it now.':'Saved. It is not approved yet.'}
+    catch(e){out.textContent=e instanceof SyntaxError?'That is not a valid schedule file.':e.message}
+    refresh()
+  }
+  const plat=el('select',{id:'p-'+name}), rfile=el('input',{type:'file',accept:'.csv,text/csv',id:'r-'+name}), rbtn=el('button',{className:'btn',textContent:'Add results'})
+  rbtn.onclick=async()=>{
+    const f=rfile.files[0];if(!f){out.textContent='Choose the CSV file first.';return}
+    if(f.size>20e6){out.textContent='That file is too large.';return}
+    rbtn.disabled=true;out.textContent='Reading your numbers...'
+    try{const d=await api('/api/runs/'+name+'/results?platform='+encodeURIComponent(plat.value),{method:'POST',headers:{'Content-Type':'text/csv'},body:f});out.textContent=d.lines.join('\n')}
+    catch(e){out.textContent=e.message}
+    rbtn.disabled=false
+  }
+  const path=el('code')
+  const node=el('div',{className:'run',id:'run-'+name},
+    el('div',{className:'top'},title,tag),meta,
+    el('div',{className:'row'},review,check,drafts,sched),why,confirmBox,out,
+    el('details',{},el('summary',{textContent:'Add results for this run'}),el('div',{className:'box'},
+      el('label',{htmlFor:'p-'+name,textContent:'Where the numbers came from'}),plat,
+      el('label',{htmlFor:'r-'+name,textContent:'The export file (CSV) from that platform'}),rfile,el('div',{},rbtn))),
+    el('details',{},el('summary',{textContent:'Load a saved schedule file'}),el('div',{className:'box'},
+      el('label',{htmlFor:'s-'+name,textContent:'A schedule.json you saved from the review page'}),sfile,el('div',{},sbtn))),
+    el('p',{className:'soft'},'Open folder path: ',path))
+  let r={}
+  function sync(){
+    const working=r.state==='queued'||r.state==='running'
+    review.hidden=!r.review
+    check.disabled=live||working||r.approved===null
+    drafts.disabled=sched.disabled=live||working||r.approved!==true
+    why.textContent=working?'This run is still being made.':r.approved===null?'This run has no posting plan yet.':r.approved?'':'Open Review, check every post, then press Approve. After that you can send.'
+    why.hidden=!why.textContent
+  }
+  return {node,update(run){
+    r=run
+    const parts=[run.date];if(run.approved!==null)parts.push(run.shorts+(run.shorts===1?' short':' shorts'),run.cards+(run.cards===1?' card post':' card posts'),run.posts+(run.posts===1?' post':' posts')+' planned')
+    if(run.sent)parts.push(run.sent+' sent to your social planner')
+    meta.textContent=parts.join(' · ')
+    const [text,cls]=run.state==='running'?['Working now','']:run.state==='queued'?['Waiting in line','']:run.approved===true?['Approved','ok']:run.approved===false?['Not approved yet','']:run.state==='failed'?['Stopped with a problem','warn']:['Not finished','']
+    tag.textContent=text;tag.className='tag '+cls
+    path.textContent=run.full_path||run.path
+    if(!plat.children.length)for(const p of state.platforms)plat.append(el('option',{value:p,textContent:p[0].toUpperCase()+p.slice(1)}))
+    sync()
+  }}
+}
+function drawRuns(runs){
+  $('#noruns').hidden=!!runs.length
+  const box=$('#runs'), names=new Set(runs.map(r=>r.name))
+  for(const [n,c] of cards)if(!names.has(n)){c.node.remove();cards.delete(n)}
+  runs.forEach((r,i)=>{
+    if(!cards.has(r.name))cards.set(r.name,runCard(r.name))
+    const c=cards.get(r.name);c.update(r)
+    if(box.children[i]!==c.node)box.insertBefore(c.node,box.children[i]||null)
+  })
+}
+
+/* ---- keep the page fresh */
+let first=true
+async function refresh(){
+  clearTimeout(timer)
+  try{
+    state=await api('/api/state')
+    if(first){
+      for(const l of state.looks)$('#look').append(el('option',{value:l,textContent:l[0].toUpperCase()+l.slice(1)}))
+      try{const z=Intl.DateTimeFormat().resolvedOptions().timeZone,s=$('#zone');if(z){if(![...s.options].some(o=>o.value===z))s.append(el('option',{value:z,textContent:z}));s.value=z}}catch(e){}
+      const d=new Date();$('#start').min=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')
+    }
+    $('#brandline').textContent='Brand: '+state.brand.name+' · Runs on this computer only'
+    const b=$('#brand');b.replaceChildren(el('option',{textContent:state.brand.name+' (active)'}))
+    const others=state.brand.profiles.filter(p=>!p.active)
+    $('#brandhint').textContent='Every run uses the brand that is active on this computer. It cannot be changed here.'+(others.length?' Other saved brands: '+others.map(p=>p.name).join(', ')+'.':'')
+    const pick=$('#pick'),keep=pick.value
+    pick.replaceChildren(el('option',{value:'',textContent:'Choose a video'}),...state.uploads.map(u=>el('option',{value:u.file,textContent:u.file+' ('+u.mb+' MB)'})))
+    pick.value=state.uploads.some(u=>u.file===keep)?keep:'';$('#earlier').hidden=!state.uploads.length
+    const miss=state.planner.missing
+    $('#plannernote').hidden=!miss.length
+    if(miss.length)$('#plannernote').textContent='Sending is not set up on this computer yet. Missing settings: '+miss.join(', ')+'. You can still make and review posts. Ask the person who set this up to add them, then start the app again.'
+    $('#lib').hidden=!state.library
+    drawJobs(state.jobs);drawRuns(state.runs)
+    if(first&&location.hash){const t=document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView()}
+    first=false
+  }catch(e){}
+  const busy=state&&state.jobs.some(j=>j.state==='queued'||j.state==='running')
+  timer=setTimeout(refresh,busy?2000:8000)
+}
+$('#report').onclick=async()=>{const o=$('#reportout');o.textContent='Reading your results...';try{const d=await post('/api/report');o.textContent=d.lines.join('\n')||'No results yet.'}catch(e){o.textContent=e.message}}
+$('#library').onclick=async()=>{$('#libmsg').textContent='Building the page...';try{const d=await post('/api/library');$('#libmsg').textContent='';location.href=d.url}catch(e){$('#libmsg').textContent=e.message}}
+refresh()
+</script>
+</html>
