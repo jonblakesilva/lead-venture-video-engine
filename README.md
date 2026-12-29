@@ -27,6 +27,7 @@ git clone https://github.com/jonblakesilva/lead-venture-video-engine.git
 cd lead-venture-video-engine
 npm install
 pip install -r requirements.txt
+python scripts/doctor.py   # checks this computer and says how to fix anything missing
 npm run studio      # preview every scene
 npm run render      # render the demo, no footage needed
 npm run dashboard   # review and approve edits in the browser
@@ -38,7 +39,7 @@ npm run dashboard   # review and approve edits in the browser
 python scripts/app.py --open
 ```
 
-A page opens in your browser, on this computer only. Drop a video in, pick the options, watch the steps tick off, review every post, approve, then save drafts or schedule. Nothing is sent until the schedule is approved, and scheduling asks you to type SCHEDULE first. See [the app guide](docs/APP.md).
+A page opens in your browser, on this computer only. Drop a video in, pick the options, watch the steps tick off, review every post, approve, then save drafts or schedule. Nothing is sent until the schedule is approved, and scheduling asks you to type SCHEDULE first. See [the app guide](docs/APP.md) and [your first real batch](docs/FIRST_RUN.md).
 
 ## One command: footage in, posts out
 

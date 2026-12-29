@@ -6,6 +6,8 @@ press a send button. Scheduling also needs the word SCHEDULE typed in. Standard 
 
 The planner settings (HIGHLEVEL_TOKEN, HIGHLEVEL_LOCATION_ID, HIGHLEVEL_USER_ID) are read from the
 environment the app was started in. The app never asks for them, shows them or saves them.
+Which account each platform posts to is chosen in the page and kept in social.accounts.json, the
+same file `social_drafts.py accounts --save` writes.
 
 Usage: python scripts/app.py [--port 8780] [--open]   then open the printed address.
 """
@@ -25,6 +27,14 @@ RUN = re.compile(r'[a-z0-9_][a-z0-9_-]{0,79}')
 CLOCK = re.compile(r'([01]\d|2[0-3]):[0-5]\d')
 WHEN = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?')
 PLATFORMS = ('instagram', 'facebook', 'tiktok', 'youtube', 'linkedin', 'google')
+ACCOUNT_PLATFORMS = PLATFORMS + ('pinterest',)  # shown in "Where posts go" even before any account is found
+PLATFORM = re.compile(r'[a-z0-9_-]{1,30}')
+ACCOUNT_ID = re.compile(r'[^\x00-\x1f\x7f]{1,200}')
+# The lines `social_drafts.py plan` prints: one per item that is ready or sent, and one per item it skipped.
+PLAN_ITEM = re.compile(r'(?:\S+)?\s+([a-z0-9_-]+)\s+(\S+)\s+\d+ file\(s\)(?:\s|$)')
+PLAN_SENT = re.compile(r'(\S+) \(([a-z0-9_-]+)\): (?:draft saved|scheduled for .+|already sent, skipped)$')
+PLAN_NO_ACCOUNT = re.compile(r'(\S+): no account chosen for ([a-z0-9_-]+)$')
+PLAN_CANNOT = re.compile(r'(\S+): ([a-z0-9_-]+) cannot take this kind of post$')
 PLANNER_ENV = ('HIGHLEVEL_TOKEN', 'HIGHLEVEL_LOCATION_ID', 'HIGHLEVEL_USER_ID')
 # Files a browser may be given from a run folder or public/. Nothing else is served.
 SERVED = {'.html', '.json', '.mp4', '.mov', '.m4v', '.webm', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.mp3', '.wav', '.m4a', '.srt', '.vtt', '.txt', '.log'}
@@ -106,6 +116,47 @@ def progress(name, text, finished=False):
     return steps, current, notes
 
 
+def plan_summary(lines, sent=False):
+    """Read the plan tool's lines into one plain sentence and a per-post list of where each post goes.
+
+    Returns None when the lines hold no posts at all (for example when the tool stopped with a problem)."""
+    posts, platforms, items, no_account, cannot = {}, [], 0, [], {}
+    def entry(post):
+        return posts.setdefault(post.lower(), {'post': post.lower(), 'to': [], 'skipped': []})
+    for line in lines:
+        m = PLAN_SENT.fullmatch(line) if sent else PLAN_ITEM.match(line)
+        if m:
+            post, platform = (m.group(1), m.group(2)) if sent else (m.group(2), m.group(1))
+            entry(post)['to'].append(platform)
+            items += 1
+            if platform not in platforms:
+                platforms.append(platform)
+            continue
+        m = PLAN_NO_ACCOUNT.fullmatch(line)
+        if m:
+            entry(m.group(1))['skipped'].append({'platform': m.group(2), 'why': 'no account chosen'})
+            if m.group(2) not in no_account:
+                no_account.append(m.group(2))
+            continue
+        m = PLAN_CANNOT.fullmatch(line)
+        if m:
+            entry(m.group(1))['skipped'].append({'platform': m.group(2), 'why': 'cannot take this kind of post'})
+            cannot[m.group(2)] = cannot.get(m.group(2), 0) + 1
+    if not posts:
+        return None
+    many = lambda n, word: f'{n} {word}' + ('' if n == 1 else 's')
+    going = sum(1 for p in posts.values() if p['to'])
+    if items:
+        text = f'{many(going, "post")} to {many(len(platforms), "platform")}, {many(items, "item")}{" sent or already there" if sent else ""}.'
+    else:
+        text = 'Nothing was sent.' if sent else 'Nothing would be sent.'
+    skipped = ([', '.join(no_account) + ' (no account chosen)'] if no_account else []) + [f'{k} (cannot take {many(n, "post")})' for k, n in cannot.items()]
+    if skipped:
+        text += ' Skipped: ' + '; '.join(skipped) + '.'
+    ordered = [p for p in posts.values() if p['to']] + [p for p in posts.values() if not p['to']]
+    return {'summary': text, 'posts': ordered[:200], 'no_account': no_account}
+
+
 class Workspace:
     def __init__(self, root=ROOT, tools=None, environ=None):
         self.root = Path(root).resolve()
@@ -120,6 +171,9 @@ class Workspace:
         self.lock = threading.Lock()
         self.jobs, self.tasks, self.pending = [], {}, queue.Queue()
         self.sending = False
+        self.accounts_file = self.root / 'social.accounts.json'  # the file social_drafts.py reads
+        self.found_file = self.out / 'accounts-found.json'  # the last list of connected accounts, so names show without asking again
+        self.found = None
         self.worker = threading.Thread(target=self._work, daemon=True)
         self.worker.start()
 
@@ -142,6 +196,98 @@ class Workspace:
     def missing_env(self):
         return [k for k in PLANNER_ENV if not str(self.environ.get(k, '')).strip()]
 
+    # ---- where posts go
+    def chosen(self):
+        """What social.accounts.json holds: {platform: account id}. Read from disk only."""
+        try:
+            saved = json.loads(self.accounts_file.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(saved, dict):
+            return {}
+        return {k: v for k, v in saved.items() if isinstance(k, str) and PLATFORM.fullmatch(k) and isinstance(v, str) and ACCOUNT_ID.fullmatch(v)}
+
+    @staticmethod
+    def clean_accounts(found):
+        out = []
+        for x in found if isinstance(found, list) else []:
+            if not isinstance(x, dict):
+                continue
+            platform, name, ident = str(x.get('platform') or '').lower(), re.sub(r'[\x00-\x1f\x7f]', ' ', str(x.get('name') or '')).strip()[:120], x.get('id')
+            if PLATFORM.fullmatch(platform) and isinstance(ident, str) and ACCOUNT_ID.fullmatch(ident):
+                out.append({'platform': platform, 'name': name, 'id': ident})
+        return out[:300]
+
+    def listing(self):
+        """The last list of connected accounts: from this session, or the copy kept in out/. Never asks the planner."""
+        if self.found is None:
+            try:
+                kept = json.loads(self.found_file.read_text(encoding='utf-8'))
+                self.found = {'checked': str(kept.get('checked') or '')[:40], 'accounts': self.clean_accounts(kept.get('accounts'))}
+            except (OSError, ValueError, AttributeError):
+                self.found = {'checked': '', 'accounts': []}
+        return self.found
+
+    def where(self):
+        chosen, found = self.chosen(), self.listing()
+        names = {(a['platform'], a['id']): a['name'] for a in found['accounts']}
+        platforms = list(dict.fromkeys([*ACCOUNT_PLATFORMS, *(a['platform'] for a in found['accounts']), *chosen]))
+        return {'platforms': platforms, 'found': found['accounts'], 'checked': found['checked'],
+                'chosen': {p: {'id': i, 'name': names.get((p, i), '')} for p, i in chosen.items()}}
+
+    def missing_message(self, lead):
+        missing = self.missing_env()
+        return lead + ' These settings are missing on this computer: ' + ', '.join(missing) + '. Ask the person who set this up to add them, then start the app again.'
+
+    def find_accounts(self):
+        missing = self.missing_env()
+        if missing:
+            raise Refuse(412, self.missing_message('Nothing was looked up.'), missing=missing)
+        try:
+            r = subprocess.run([*self.tools['send'], 'accounts', '--json'], cwd=self.root, capture_output=True, text=True, encoding='utf-8', errors='replace',
+                               stdin=subprocess.DEVNULL, timeout=90, env={**self.environ, 'PYTHONUNBUFFERED': '1'})
+        except subprocess.TimeoutExpired:
+            raise Refuse(504, 'Your social planner took too long to answer. Try again in a minute.')
+        except OSError as e:
+            raise Refuse(500, f'Could not start: {e}')
+        if r.returncode != 0:
+            said = [self.plain(l.strip()) for l in (r.stdout + r.stderr).splitlines() if l.strip() and not l.startswith(('Traceback', '  File ', '    '))]
+            raise Refuse(502, 'Your accounts could not be listed. ' + (said[-1] if said else 'The tool stopped without saying why.'))
+        try:
+            found = self.clean_accounts(json.loads(r.stdout))
+        except ValueError:
+            raise Refuse(502, 'Your accounts could not be listed. The answer could not be read.')
+        self.found = {'checked': datetime.datetime.now().strftime('%Y-%m-%d %H:%M'), 'accounts': found}
+        try:
+            self.out.mkdir(parents=True, exist_ok=True)
+            tmp = self.found_file.with_name(self.found_file.name + '.tmp')
+            tmp.write_text(json.dumps(self.found, indent=2), encoding='utf-8')
+            tmp.replace(self.found_file)
+        except OSError:
+            pass  # the list still works for this session
+        return self.where()
+
+    def save_accounts(self, data):
+        picks = data.get('accounts') if isinstance(data, dict) else None
+        if not isinstance(picks, dict):
+            raise Refuse(400, 'Bad request.')
+        saved, found = self.chosen(), self.listing()['accounts']
+        listed = {(a['platform'], a['id']) for a in found}
+        known = {*ACCOUNT_PLATFORMS, *(a['platform'] for a in found), *saved}
+        out = {}
+        for platform, ident in picks.items():
+            if not isinstance(platform, str) or platform not in known:
+                raise Refuse(400, 'That platform is not known. Nothing was saved.')
+            if ident in (None, ''):
+                continue  # "Do not post here"
+            if not isinstance(ident, str) or ((platform, ident) not in listed and saved.get(platform) != ident):
+                raise Refuse(400, f'The account picked for {platform} is not in the list of your connected accounts. Press Find my connected accounts, choose again, then save. Nothing was saved.')
+            out[platform] = ident
+        tmp = self.accounts_file.with_name(self.accounts_file.name + '.tmp')
+        tmp.write_text(json.dumps(out, indent=2), encoding='utf-8')  # the same shape `social_drafts.py accounts --save` writes
+        tmp.replace(self.accounts_file)
+        return {'saved': len(out), **self.where()}
+
     def state(self):
         uploads = []
         if self.uploads.is_dir():
@@ -149,8 +295,10 @@ class Workspace:
             uploads = [{'file': f.name, 'mb': round(f.stat().st_size / 1e6, 1)} for f in sorted(files, key=lambda f: -f.stat().st_mtime)[:30]]
         with self.lock:
             jobs = [self.job_view(j) for j in self.jobs[-12:]]
-        return {'looks': looks(self.tools['run'][-1]), 'brand': self.brand(), 'uploads': uploads, 'jobs': jobs, 'runs': self.list_runs(),
-                'planner': {'missing': self.missing_env(), 'accounts': (self.root / 'social.accounts.json').is_file()},
+        runs, where, missing = self.list_runs(), self.where(), self.missing_env()
+        return {'looks': looks(self.tools['run'][-1]), 'brand': self.brand(), 'uploads': uploads, 'jobs': jobs, 'runs': runs,
+                'planner': {'missing': missing, 'accounts': bool(where['chosen']), **where},
+                'checklist': {'settings': not missing, 'accounts': bool(where['chosen']), 'reviewed': any(r['approved'] is True for r in runs)},
                 'library': (self.public / 'library' / 'library.json').is_file(), 'platforms': PLATFORMS, 'max_mb': MAX_VIDEO // 1024 ** 2}
 
     # ---- uploads
@@ -416,15 +564,15 @@ class Workspace:
                 raise Refuse(400, 'Type the word SCHEDULE to confirm. Scheduled posts go out on their own.')
             missing = self.missing_env()
             if missing:
-                raise Refuse(412, 'Nothing was sent. These settings are missing on this computer: ' + ', '.join(missing) + '. Ask the person who set this up to add them, then start the app again.', missing=missing)
+                raise Refuse(412, self.missing_message('Nothing was sent.'), missing=missing)
             cmd += ['--send'] + (['--schedule'] if mode == 'schedule' else [])
         with self.lock:
             if self.sending:
                 raise Refuse(409, 'Another send is still going. Wait for it to finish.')
             self.sending = True
-            task = {'id': secrets.token_hex(8), 'run': name, 'mode': mode, 'state': 'running', 'lines': []}
+            task = {'id': secrets.token_hex(8), 'run': name, 'mode': mode, 'state': 'running', 'lines': [], 'plan': None}
             self.tasks[task['id']] = task
-        if mode != 'preview' and not (self.root / 'social.accounts.json').is_file():
+        if mode != 'preview' and not self.chosen():
             task['lines'].append('No social accounts have been chosen on this computer yet, so every post will be skipped.')
         threading.Thread(target=self._send, args=(task, cmd), daemon=True).start()
         return {'task': task['id']}
@@ -441,6 +589,7 @@ class Workspace:
         except OSError as e:
             code = -1
             task['lines'].append(f'Could not start: {e}')
+        task['plan'] = plan_summary(task['lines'], sent=task['mode'] != 'preview')
         task['state'] = 'done' if code == 0 else 'failed'
         with self.lock:
             self.sending = False
@@ -594,7 +743,7 @@ def make_handler(ws):
                     self.send_json(ws.state())
                 elif len(parts) == 3 and parts[:2] == ['api', 'tasks']:
                     task = ws.tasks.get(parts[2])
-                    self.send_json({k: task[k] for k in ('run', 'mode', 'state', 'lines')} if task else {'error': 'Not found'}, 200 if task else 404)
+                    self.send_json({k: task[k] for k in ('run', 'mode', 'state', 'lines', 'plan')} if task else {'error': 'Not found'}, 200 if task else 404)
                 elif parts[0] == 'runs' and len(parts) >= 2:
                     folder = ws.run_dir(parts[1])
                     rel = '/'.join(parts[2:])
@@ -675,6 +824,10 @@ def make_handler(ws):
                     self.send_json(ws.send(parts[2], self.json_body()), 202)
                 elif len(parts) == 4 and parts[:2] == ['api', 'runs'] and parts[3] == 'results':
                     self.send_json(ws.import_results(parts[2], (query.get('platform') or [''])[0], self.body(MAX_CSV)))
+                elif parts == ['api', 'accounts', 'find']:
+                    self.send_json(ws.find_accounts())
+                elif parts == ['api', 'accounts']:
+                    self.send_json(ws.save_accounts(self.json_body()))
                 elif parts == ['api', 'report']:
                     self.send_json(ws.report())
                 elif parts == ['api', 'library']:

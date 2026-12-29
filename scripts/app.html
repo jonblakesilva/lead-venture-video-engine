@@ -66,12 +66,38 @@ pre:empty{display:none}
 .note{background:#E8ECF7;border:1px solid #b9c0cf;border-radius:12px;padding:12px 14px;color:#0F1E4A}
 .problem{background:#fee2e2;border:1px solid #fca5a5;border-radius:12px;padding:12px 14px;color:#7f1d1d;white-space:pre-wrap;overflow-wrap:anywhere}
 details summary{cursor:pointer;font-weight:600;padding:6px 0}
+.ticks{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.ticks li{display:grid;grid-template-columns:26px 1fr;grid-template-rows:auto 1fr;gap:2px 10px;align-items:start;align-content:start;border:1px solid #e3e6ec;border-radius:12px;padding:12px 14px;background:#F8F9FA}
+.ticks li::before{content:"";grid-row:1/3;width:22px;height:22px;margin-top:2px;border-radius:50%;border:2px solid #8f99b3;background:#fff;color:#fff;font-size:14px;font-weight:700;line-height:18px;text-align:center}
+.ticks li.done{background:#fff}
+.ticks li.done::before{content:"\2713";background:#15803d;border-color:#15803d}
+.ticks b{overflow-wrap:anywhere}
+.ticks span{grid-column:2;color:#4a5674;font-size:14px;overflow-wrap:anywhere}
+.ticks a,.plan a,.sum a{color:#0F1E4A;font-weight:600}
+.where{display:grid;grid-template-columns:1fr 1fr;gap:16px 18px;margin-top:16px}
+.where small{display:block;color:#4a5674;font-size:13px;margin-top:4px;overflow-wrap:anywhere}
+.where small:empty{display:none}
+.sum{font-weight:600}
+ul.plan{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:15px}
+ul.plan li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:8px 12px;border:1px solid #e3e6ec;border-radius:10px}
+ul.plan b{min-width:96px}
+ul.plan .skip{color:#7f1d1d}
 [hidden]{display:none!important}
 footer{width:min(100% - 28px,860px);margin:0 auto 40px;color:#4a5674;font-size:15px}
-@media(max-width:640px){ol.steps li{flex-wrap:wrap}ol.steps li small{flex-basis:100%;margin-left:26px;text-align:left}.grid{grid-template-columns:1fr}section{padding:18px}.main{width:100%}.run .btn{flex:1 1 100%}}
+@media(max-width:640px){ol.steps li{flex-wrap:wrap}ol.steps li small{flex-basis:100%;margin-left:26px;text-align:left}.grid,.where,.ticks{grid-template-columns:1fr}section{padding:18px}.main{width:100%}.run .btn{flex:1 1 100%}}
 </style>
 <header><div><h1>Video to posts</h1><p id="brandline">Runs on this computer only</p></div></header>
 <main>
+
+<section aria-labelledby="h-first" id="firsttime">
+  <h2 id="h-first">First time here</h2>
+  <p class="soft" id="firstline">Three things need to be in place before posts can go out.</p>
+  <ol class="ticks">
+    <li id="ck-settings"><b>Sending settings found</b><span></span></li>
+    <li id="ck-accounts"><b>Accounts chosen</b><span></span></li>
+    <li id="ck-reviewed"><b>First run reviewed</b><span></span></li>
+  </ol>
+</section>
 
 <section aria-labelledby="h-new">
   <h2 id="h-new">Turn a video into posts</h2>
@@ -167,6 +193,15 @@ footer{width:min(100% - 28px,860px);margin:0 auto 40px;color:#4a5674;font-size:1
   <p class="note" id="plannernote" hidden></p>
   <div id="runs"></div>
   <p id="noruns" class="soft">No runs yet. Add a video above to make your first one.</p>
+</section>
+
+<section aria-labelledby="h-where" id="where">
+  <h2 id="h-where">Where posts go</h2>
+  <p class="soft">Pick the account each platform posts to. A platform set to "Do not post here" is skipped when you send.</p>
+  <p class="note" id="wherenote" hidden></p>
+  <p class="row"><button class="btn" id="find">Find my connected accounts</button> <span id="findmsg" role="status" class="soft"></span></p>
+  <div class="where" id="wherelist"></div>
+  <p class="row" style="margin-top:16px"><button class="btn dark" id="savewhere">Save where posts go</button> <span id="savemsg" role="status" class="soft"></span></p>
 </section>
 
 <section aria-labelledby="h-results">
@@ -285,6 +320,18 @@ function drawJobs(jobs){
 /* ---- runs */
 function runCard(name){
   const out=el('pre');out.setAttribute('role','status')
+  const sum=el('p',{className:'note sum',hidden:true}), list=el('ul',{className:'plan',hidden:true})
+  function showPlan(plan){
+    sum.hidden=list.hidden=!plan;list.replaceChildren()
+    if(!plan)return
+    sum.replaceChildren(plan.summary)
+    if(plan.no_account.length)sum.append(' ',el('a',{href:'#where',textContent:'Choose an account under Where posts go.'}))
+    for(const p of plan.posts){
+      const li=el('li',{},el('b',{textContent:p.post}),el('span',{textContent:p.to.length?'Goes to '+p.to.map(pretty).join(', '):'Goes nowhere'}))
+      if(p.skipped.length)li.append(el('span',{className:'skip',textContent:'Skipped: '+p.skipped.map(x=>pretty(x.platform)+' ('+x.why+')').join(', ')}))
+      list.append(li)
+    }
+  }
   const title=el('h3',{textContent:name}), tag=el('span',{className:'tag'}), meta=el('p',{className:'soft'})
   const review=el('a',{className:'btn dark',href:'/runs/'+name+'/',textContent:'Review'})
   const check=el('button',{className:'btn',textContent:'Check what will be sent'})
@@ -299,13 +346,13 @@ function runCard(name){
   let live=false
   async function send(mode,confirm){
     if(live)return
-    live=true;sync();out.textContent='Working...'
+    live=true;sync();out.textContent='Working...';showPlan(null)
     try{
       const d=await post('/api/runs/'+name+'/send',{mode,confirm})
       for(;;){
         const t=await api('/api/tasks/'+d.task)
         out.textContent=t.lines.join('\n')||'Working...'
-        if(t.state!=='running'){if(t.state==='failed')out.textContent+='\n\nIt did not finish. Read the lines above, fix the problem and try again. Posts already sent are not sent twice.';break}
+        if(t.state!=='running'){showPlan(t.plan);if(t.state==='failed')out.textContent+='\n\nIt did not finish. Read the lines above, fix the problem and try again. Posts already sent are not sent twice.';break}
         await new Promise(r=>setTimeout(r,1000))
       }
     }catch(e){out.textContent=e.message}
@@ -336,7 +383,7 @@ function runCard(name){
   const path=el('code')
   const node=el('div',{className:'run',id:'run-'+name},
     el('div',{className:'top'},title,tag),meta,
-    el('div',{className:'row'},review,check,drafts,sched),why,confirmBox,out,
+    el('div',{className:'row'},review,check,drafts,sched),why,confirmBox,sum,list,out,
     el('details',{},el('summary',{textContent:'Add results for this run'}),el('div',{className:'box'},
       el('label',{htmlFor:'p-'+name,textContent:'Where the numbers came from'}),plat,
       el('label',{htmlFor:'r-'+name,textContent:'The export file (CSV) from that platform'}),rfile,el('div',{},rbtn))),
@@ -360,7 +407,7 @@ function runCard(name){
     const [text,cls]=run.state==='running'?['Working now','']:run.state==='queued'?['Waiting in line','']:run.approved===true?['Approved','ok']:run.approved===false?['Not approved yet','']:run.state==='failed'?['Stopped with a problem','warn']:['Not finished','']
     tag.textContent=text;tag.className='tag '+cls
     path.textContent=run.full_path||run.path
-    if(!plat.children.length)for(const p of state.platforms)plat.append(el('option',{value:p,textContent:p[0].toUpperCase()+p.slice(1)}))
+    if(!plat.children.length)for(const p of state.platforms)plat.append(el('option',{value:p,textContent:pretty(p)}))
     sync()
   }}
 }
@@ -373,6 +420,67 @@ function drawRuns(runs){
     const c=cards.get(r.name);c.update(r)
     if(box.children[i]!==c.node)box.insertBefore(c.node,box.children[i]||null)
   })
+}
+
+/* ---- first time checklist and where posts go */
+const NAMES={instagram:'Instagram',facebook:'Facebook',tiktok:'TikTok',youtube:'YouTube',linkedin:'LinkedIn',google:'Google Business Profile',pinterest:'Pinterest'}
+const pretty=p=>NAMES[p]||p[0].toUpperCase()+p.slice(1)
+const missingText=miss=>'Missing settings: '+miss.join(', ')+'. Ask the person who set this up to add them, then start the app again.'
+function drawChecklist(s){
+  const set=(id,done,text,link)=>{const li=$(id);li.className=done?'done':'';const sp=li.querySelector('span');sp.replaceChildren((done?'Done. ':'Not yet. ')+text);if(link&&!done)sp.append(' ',el('a',{href:link[0],textContent:link[1]}))}
+  const c=s.checklist, picked=Object.keys(s.planner.chosen)
+  set('#ck-settings',c.settings,c.settings?'This computer has what it needs to send.':missingText(s.planner.missing))
+  set('#ck-accounts',c.accounts,c.accounts?'Posting to '+picked.map(pretty).join(', ')+'.':'No account is chosen, so every post would be skipped.',['#where','Choose them under Where posts go.'])
+  set('#ck-reviewed',c.reviewed,c.reviewed?'You have approved a run.':'Make a run, open Review, check the posts, then press Approve.')
+  const all=c.settings&&c.accounts&&c.reviewed
+  $('#h-first').textContent=all?'You are set up':'First time here'
+  $('#firstline').textContent=all?'All three are in place. Approved runs can be sent.':'Three things need to be in place before posts can go out.'
+}
+let whereSig='', whereDirty=false
+function drawWhere(pl,force){
+  const miss=state.planner.missing
+  $('#wherenote').hidden=!miss.length;$('#find').disabled=!!miss.length
+  if(miss.length)$('#wherenote').textContent='Your accounts cannot be looked up on this computer yet. '+missingText(miss)
+  if(!$('#findmsg').textContent&&!miss.length)$('#findmsg').textContent=pl.checked?'Last looked up '+pl.checked+'.':'Press this to fill the lists below with your accounts.'
+  const sig=JSON.stringify([pl.platforms,pl.found,pl.chosen])
+  if(!force&&(sig===whereSig||whereDirty))return
+  whereSig=sig;whereDirty=false
+  const box=$('#wherelist');box.replaceChildren()
+  for(const p of pl.platforms){
+    const mine=pl.found.filter(a=>a.platform===p), saved=pl.chosen[p]
+    const sel=el('select',{id:'acc-'+p});sel.dataset.platform=p
+    sel.append(el('option',{value:'',textContent:'Do not post here'}))
+    for(const a of mine){const twin=mine.filter(b=>b.name===a.name).length>1;sel.append(el('option',{value:a.id,textContent:(a.name||'Account with no name')+(twin?' (ends '+a.id.slice(-4)+')':'')}))}
+    if(saved&&!mine.some(a=>a.id===saved.id))sel.append(el('option',{value:saved.id,textContent:saved.name||'Saved account'}))
+    sel.value=saved?saved.id:''
+    const small=el('small')
+    const say=()=>{small.textContent=sel.value?'Account ID: '+sel.value:pl.found.length&&!mine.length?'No connected account was found for this platform.':''}
+    sel.onchange=()=>{whereDirty=true;$('#savemsg').textContent='Not saved yet.';say()}
+    say()
+    box.append(el('div',{},el('label',{htmlFor:'acc-'+p,textContent:pretty(p)}),sel,small))
+  }
+}
+$('#find').onclick=async()=>{
+  const b=$('#find');b.disabled=true;$('#findmsg').textContent='Looking up your accounts...'
+  try{
+    const d=await post('/api/accounts/find')
+    Object.assign(state.planner,d)
+    const keep=Object.fromEntries([...document.querySelectorAll('#wherelist select')].map(s=>[s.dataset.platform,s.value])), dirty=whereDirty
+    drawWhere(state.planner,true)
+    if(dirty){for(const s of document.querySelectorAll('#wherelist select'))if(keep[s.dataset.platform]!==undefined&&[...s.options].some(o=>o.value===keep[s.dataset.platform])){s.value=keep[s.dataset.platform];s.onchange()}}
+    $('#findmsg').textContent=d.found.length?'Found '+d.found.length+(d.found.length===1?' connected account.':' connected accounts.')+' Pick one for each platform, then save.':'No connected accounts were found. Connect them in your social planner first, then try again.'
+  }catch(e){$('#findmsg').textContent=e.message}
+  b.disabled=!!state.planner.missing.length
+}
+$('#savewhere').onclick=async()=>{
+  const b=$('#savewhere');b.disabled=true;$('#savemsg').textContent='Saving...'
+  try{
+    const d=await post('/api/accounts',{accounts:Object.fromEntries([...document.querySelectorAll('#wherelist select')].map(s=>[s.dataset.platform,s.value]))})
+    Object.assign(state.planner,d);whereDirty=false;drawWhere(state.planner,true)
+    $('#savemsg').textContent=d.saved?'Saved. Posts go to '+d.saved+(d.saved===1?' platform.':' platforms.'):'Saved. No platform is chosen, so every post would be skipped.'
+    refresh()
+  }catch(e){$('#savemsg').textContent=e.message}
+  b.disabled=false
 }
 
 /* ---- keep the page fresh */
@@ -397,6 +505,7 @@ async function refresh(){
     $('#plannernote').hidden=!miss.length
     if(miss.length)$('#plannernote').textContent='Sending is not set up on this computer yet. Missing settings: '+miss.join(', ')+'. You can still make and review posts. Ask the person who set this up to add them, then start the app again.'
     $('#lib').hidden=!state.library
+    drawChecklist(state);drawWhere(state.planner)
     drawJobs(state.jobs);drawRuns(state.runs)
     if(first&&location.hash){const t=document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView()}
     first=false

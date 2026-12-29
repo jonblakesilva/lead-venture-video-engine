@@ -50,6 +50,7 @@ Two people built parts of this, so a few jobs have two tools. Start with the fir
 | Quote cards and a carousel from one recording | `python scripts/content_pack.py public/edited.mp4 transcript.json out/pack --speaker "Your name"`, edit `out/pack/plan.json`, then run it again with `--check` |
 | Copies for each platform | `python scripts/export_platforms.py out/short.mp4 out/upload` |
 | Save posts as HighLevel drafts | `python scripts/social_drafts.py draft out/content/content.json --account linkedin=ID` (add `--send`) |
+| Check this computer is ready | `python scripts/doctor.py` |
 | Do it all in a browser page | `python scripts/app.py --open` |
 | Build the reusable asset library | `python scripts/assets.py sync library.sources.json`, then `sheet`, `find WORDS`, `approve GROUP`, `export -o assets.json` |
 | Learn from results | `python scripts/learn.py import export.csv --platform youtube`, then `report`. `retention retention.csv edited.json` shows the words where viewers left |

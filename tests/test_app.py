@@ -1,8 +1,9 @@
-import http.client, json, os, sys, tempfile, threading, time, unittest
+import contextlib, http.client, io, json, os, sys, tempfile, threading, time, unittest
+from unittest import mock
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # so `python -m unittest tests.test_app` works as well as discover
 from helpers import ROOT
-import app
+import app, social_drafts
 
 FAKE_RUN = r'''
 import json, pathlib, sys, time
@@ -30,6 +31,15 @@ FAKE_TOOL = r'''
 import pathlib, sys
 with open(pathlib.Path.cwd() / 'calls.txt', 'a') as f:
     f.write(' '.join(sys.argv[1:]) + '\n')
+if sys.argv[1:3] == ['accounts', '--json']:
+    listing = pathlib.Path.cwd() / 'accounts.json'
+    if not listing.exists():
+        sys.exit('HighLevel refused the request (401): bad token tok-secret-123')
+    print(listing.read_text())
+    sys.exit(0)
+if (pathlib.Path.cwd() / 'plan.txt').exists() and sys.argv[1] == 'plan' and '--send' not in sys.argv:
+    print((pathlib.Path.cwd() / 'plan.txt').read_text(), end='')
+    sys.exit(0)
 if '--out' in sys.argv:
     pathlib.Path(sys.argv[sys.argv.index('--out') + 1]).write_text('<h1>Asset library</h1>')
 print('short-01 (instagram): draft saved')
@@ -37,6 +47,11 @@ print('HighLevel refused the request (401) for tok-secret-123')
 print('2 post(s) saved as drafts. Check them in the Social Planner.')
 '''
 ENV = {'HIGHLEVEL_TOKEN': 'tok-secret-123', 'HIGHLEVEL_LOCATION_ID': 'loc-9876', 'HIGHLEVEL_USER_ID': 'user-5432'}
+FOUND = [
+    {'platform': 'instagram', 'name': 'acmeroofing', 'id': 'ig-111'}, {'platform': 'instagram', 'name': 'acme_second', 'id': 'ig-222'},
+    {'platform': 'facebook', 'name': 'Acme Roofing', 'id': 'fb-333'}, {'platform': 'threads', 'name': 'acme', 'id': 'th-444'},
+    {'platform': 'Bad Platform!', 'name': 'x', 'id': 'zz'}, {'platform': 'tiktok', 'name': 'no id'}, 'junk',
+]
 POSTS = [
     {'id': 'short-01', 'kind': 'short', 'include': True, 'text': 'Speed to lead wins the work.', 'media': ['shorts/short-01-instagram.mp4'], 'platforms': ['instagram', 'tiktok'], 'when': '2031-01-07T12:15'},
     {'id': 'quote-01', 'kind': 'quote', 'include': True, 'text': 'Track every call.', 'media': ['cards/bold/quote-01.png'], 'platforms': ['instagram'], 'when': '2031-01-08T12:15'},
@@ -127,7 +142,7 @@ class AppCase(unittest.TestCase):
 
 class Safety(AppCase):
     def test_every_post_needs_the_page_token(self):
-        for path in ('/api/start', '/api/upload', '/api/runs/demo/schedule', '/api/runs/demo/send', '/api/report', '/api/library'):
+        for path in ('/api/start', '/api/upload', '/api/runs/demo/schedule', '/api/runs/demo/send', '/api/report', '/api/library', '/api/accounts/find', '/api/accounts'):
             self.assertEqual(self.call(path, {}, token=False)[0], 403, path)
             self.assertEqual(self.call(path, {}, token=False, headers={'X-App-Token': 'wrong'})[0], 403, path)
         self.assertEqual(self.call('/api/start', {}, token=False, headers={'X-App-Token': 'né'.encode().decode('latin-1')})[0], 403)
@@ -447,6 +462,187 @@ class SendWithoutSettings(AppCase):
             self.assertNotIn('tok-secret-123', json.dumps(d))
         self.assertEqual(self.calls(), [])
         self.assertEqual(self.call('/api/state')[1]['planner']['missing'], ['HIGHLEVEL_LOCATION_ID', 'HIGHLEVEL_USER_ID'])
+
+
+class WherePostsGo(AppCase):
+    def listed(self):
+        (self.root / 'accounts.json').write_text(json.dumps(FOUND))
+        status, d, _ = self.call('/api/accounts/find', {})
+        self.assertEqual(status, 200, d)
+        return d
+
+    def test_listing_needs_the_page_token_and_this_page(self):
+        (self.root / 'accounts.json').write_text(json.dumps(FOUND))
+        self.assertEqual(self.call('/api/accounts/find', {}, token=False)[0], 403)
+        self.assertEqual(self.call('/api/accounts/find', {}, token=False, headers={'X-App-Token': 'wrong'})[0], 403)
+        self.assertEqual(self.call('/api/accounts/find', {}, headers={'Origin': 'https://evil.example'})[0], 403)
+        self.assertEqual(self.call('/api/accounts/find', {}, headers={'Host': 'evil.example'})[0], 403)
+        self.assertEqual(self.call('/api/accounts', {'accounts': {'instagram': 'ig-111'}}, token=False)[0], 403)
+        self.assertEqual(self.call('/api/accounts/find', method='GET')[0], 404)  # never on a plain page load
+        self.assertEqual(self.calls(), [])
+        self.assertFalse((self.root / 'social.accounts.json').exists())
+
+    def test_listing_returns_names_and_ids_and_is_kept_for_the_next_start(self):
+        d = self.listed()
+        self.assertEqual(self.calls(), ['accounts --json'])
+        self.assertEqual(d['found'], FOUND[:4])  # the broken rows are dropped
+        self.assertEqual(d['platforms'], ['instagram', 'facebook', 'tiktok', 'youtube', 'linkedin', 'google', 'pinterest', 'threads'])
+        self.assertEqual(d['chosen'], {})
+        self.assertNotIn('tok-secret-123', json.dumps(d))
+        self.assertEqual(self.call('/api/state')[1]['planner']['found'], FOUND[:4])
+        fresh = app.Workspace(self.root, environ=dict(ENV))  # the app started again: names come from the kept copy, nothing is called
+        try:
+            self.assertEqual(fresh.where()['found'], FOUND[:4])
+        finally:
+            fresh.stop()
+        self.assertEqual(self.calls(), ['accounts --json'])
+
+    def test_a_refused_listing_says_so_without_the_token_or_the_planners_name(self):
+        status, d, _ = self.call('/api/accounts/find', {})
+        self.assertEqual(status, 502)
+        self.assertEqual(d['error'], 'Your accounts could not be listed. Your social planner refused the request (401): bad token [hidden]')
+        (self.root / 'accounts.json').write_text('not json')
+        self.assertEqual(self.call('/api/accounts/find', {})[0], 502)
+        self.assertEqual(self.call('/api/state')[1]['planner']['found'], [])
+
+    def test_save_writes_the_file_the_command_line_writes(self):
+        self.listed()
+        status, d, _ = self.call('/api/accounts', {'accounts': {'instagram': 'ig-222', 'facebook': 'fb-333', 'tiktok': '', 'youtube': None, 'threads': 'th-444'}})
+        self.assertEqual((status, d['saved']), (200, 3))
+        file = self.root / 'social.accounts.json'
+        self.assertEqual(file.read_text(), json.dumps({'instagram': 'ig-222', 'facebook': 'fb-333', 'threads': 'th-444'}, indent=2))
+        self.assertEqual(social_drafts.chosen_accounts([], file), {'instagram': 'ig-222', 'facebook': 'fb-333', 'threads': 'th-444'})  # the sender reads it as is
+        self.assertEqual(d['chosen']['instagram'], {'id': 'ig-222', 'name': 'acme_second'})
+        self.assertEqual(self.call('/api/state')[1]['planner']['chosen']['facebook'], {'id': 'fb-333', 'name': 'Acme Roofing'})
+        status, d, _ = self.call('/api/accounts', {'accounts': {'instagram': '', 'facebook': 'fb-333'}})  # the page sends every platform, so this replaces the file
+        self.assertEqual((status, json.loads(file.read_text())), (200, {'facebook': 'fb-333'}))
+        self.assertEqual(self.calls(), ['accounts --json'])  # saving calls nothing
+
+    def test_save_refuses_unknown_platforms_and_accounts_not_in_the_last_listing(self):
+        file = self.root / 'social.accounts.json'
+        self.assertEqual(self.call('/api/accounts', {'accounts': {'instagram': 'ig-111'}})[0], 400)  # nothing has been listed yet
+        self.listed()
+        for bad in ({'accounts': {'myspace': 'ig-111'}}, {'accounts': {'../etc': 'x'}}, {'accounts': {'instagram': 'ig-999'}}, {'accounts': {'facebook': 'ig-111'}},
+                    {'accounts': {'instagram': 'ig-111', 'tiktok': 'made-up'}}, {'accounts': {'instagram': ['ig-111']}}, {'accounts': {'instagram': 7}},
+                    {'accounts': ['instagram=ig-111']}, {'accounts': None}, {}, []):
+            status, d, _ = self.call('/api/accounts', bad)
+            self.assertEqual(status, 400, bad)
+            self.assertTrue(d['error'])
+        self.assertFalse(file.exists())
+        file.write_text(json.dumps({'linkedin': 'li-from-terminal', 'mastodon': 'ma-1'}))  # chosen in a terminal earlier
+        status, d, _ = self.call('/api/accounts', {'accounts': {'linkedin': 'li-from-terminal', 'mastodon': 'ma-1', 'instagram': 'ig-111'}})
+        self.assertEqual((status, d['saved']), (200, 3))  # a choice already saved may stay
+        self.assertEqual(self.call('/api/accounts', {'accounts': {'linkedin': 'li-other'}})[0], 400)
+        self.assertEqual(json.loads(file.read_text()), {'linkedin': 'li-from-terminal', 'mastodon': 'ma-1', 'instagram': 'ig-111'})
+
+    def test_saved_choices_show_on_load_without_any_call(self):
+        (self.root / 'social.accounts.json').write_text(json.dumps({'instagram': 'ig-111', 'bad key!': 'x', 'tiktok': 5}))
+        p = self.call('/api/state')[1]['planner']
+        self.assertEqual(p['chosen'], {'instagram': {'id': 'ig-111', 'name': ''}})  # no name until the accounts are looked up
+        self.assertEqual((p['found'], p['accounts']), ([], True))
+        self.assertEqual(self.calls(), [])
+
+    def test_checklist_follows_the_real_state(self):
+        self.assertEqual(self.call('/api/state')[1]['checklist'], {'settings': True, 'accounts': False, 'reviewed': False})
+        (self.root / 'social.accounts.json').write_text('{}')
+        self.make_run('draft', approved=False)
+        self.assertEqual(self.call('/api/state')[1]['checklist'], {'settings': True, 'accounts': False, 'reviewed': False})
+        (self.root / 'social.accounts.json').write_text(json.dumps({'instagram': 'ig-111'}))
+        self.assertEqual(self.call('/api/state')[1]['checklist'], {'settings': True, 'accounts': True, 'reviewed': False})
+        self.make_run('ready', approved=True)
+        self.assertEqual(self.call('/api/state')[1]['checklist'], {'settings': True, 'accounts': True, 'reviewed': True})
+        self.assertEqual(self.calls(), [])
+
+    def test_page_has_the_panel_and_checklist_in_plain_words(self):
+        text = self.call('/')[1].decode()
+        for words in ('Where posts go', 'Find my connected accounts', 'Do not post here', 'First time here', 'Sending settings found', 'Accounts chosen', 'First run reviewed'):
+            self.assertIn(words, text)
+        self.assertNotIn('highlevel', text.lower())
+        self.assertEqual(text.count('F97316'), 1)  # orange is for the main button only
+
+
+class WherePostsGoWithoutSettings(AppCase):
+    environ = {'HIGHLEVEL_TOKEN': 'tok-secret-123', 'HIGHLEVEL_LOCATION_ID': '  '}
+
+    def test_missing_settings_are_named_and_nothing_is_called(self):
+        (self.root / 'accounts.json').write_text(json.dumps(FOUND))
+        status, d, _ = self.call('/api/accounts/find', {})
+        self.assertEqual(status, 412)
+        self.assertEqual(d['missing'], ['HIGHLEVEL_LOCATION_ID', 'HIGHLEVEL_USER_ID'])
+        self.assertIn('These settings are missing on this computer: HIGHLEVEL_LOCATION_ID, HIGHLEVEL_USER_ID', d['error'])
+        self.assertNotIn('tok-secret-123', json.dumps(d))
+        self.assertEqual(self.calls(), [])
+        s = self.call('/api/state')[1]
+        self.assertEqual((s['checklist']['settings'], s['planner']['found']), (False, []))
+
+
+class PlanSummary(AppCase):
+    def test_summary_counts_posts_platforms_and_items(self):
+        lines = ['Short-05: no account chosen for tiktok', 'Quote-01: no account chosen for tiktok', 'Quote-01: youtube cannot take this kind of post']
+        lines += [f'2031-01-0{n}T12:15  {p:<10} {"short-0%d" % n:<12} 1 file(s)  Speed to lead wins.' for n in range(1, 6) for p in ('instagram', 'facebook', 'youtube', 'linkedin')]
+        lines += [f'2031-01-1{n}T12:15  {p:<10} {"quote-0%d" % n:<12} 1 file(s)  Track every call.' for n in range(1, 4) for p in ('instagram', 'facebook')]
+        lines += ['26 post(s) ready as drafts. Nothing was sent. Add --send to save them.']
+        plan = app.plan_summary(lines)
+        self.assertEqual(plan['summary'], '8 posts to 4 platforms, 26 items. Skipped: tiktok (no account chosen); youtube (cannot take 1 post).')
+        self.assertEqual(plan['no_account'], ['tiktok'])
+        by = {p['post']: p for p in plan['posts']}
+        self.assertEqual(by['short-05'], {'post': 'short-05', 'to': ['instagram', 'facebook', 'youtube', 'linkedin'], 'skipped': [{'platform': 'tiktok', 'why': 'no account chosen'}]})
+        self.assertEqual(by['quote-01']['skipped'], [{'platform': 'tiktok', 'why': 'no account chosen'}, {'platform': 'youtube', 'why': 'cannot take this kind of post'}])
+        self.assertEqual(app.plan_summary(['2031-01-01T12:15  instagram  quote-01     1 file(s)  Hi'])['summary'], '1 post to 1 platform, 1 item.')
+        nothing = app.plan_summary(['Short-01: no account chosen for instagram', 'Short-01: no account chosen for tiktok', '0 post(s) ready as drafts.'])
+        self.assertEqual(nothing['summary'], 'Nothing would be sent. Skipped: instagram, tiktok (no account chosen).')
+        self.assertEqual(nothing['posts'], [{'post': 'short-01', 'to': [], 'skipped': [{'platform': 'instagram', 'why': 'no account chosen'}, {'platform': 'tiktok', 'why': 'no account chosen'}]}])
+        self.assertIsNone(app.plan_summary(['The schedule is not approved.', '']))
+        sent = app.plan_summary(['Short-01 (instagram): draft saved', 'Short-01 (facebook): already sent, skipped', 'Short-01: no account chosen for tiktok', '1 post(s) saved as drafts.'], sent=True)
+        self.assertEqual(sent['summary'], '1 post to 2 platforms, 2 items sent or already there. Skipped: tiktok (no account chosen).')
+
+    def test_summary_reads_what_the_real_plan_command_prints(self):
+        run = self.make_run()
+        (run / 'cards' / 'bold').mkdir(parents=True)
+        (run / 'cards' / 'bold' / 'quote-01.png').write_bytes(b'png')
+        said = io.StringIO()
+        with mock.patch.object(social_drafts, 'ACCOUNTS', self.root / 'none.json'), mock.patch.object(social_drafts, 'call', side_effect=AssertionError('no network')), contextlib.redirect_stdout(said):
+            social_drafts.main(['plan', str(run / 'schedule.json'), '--account', 'instagram=IG'])
+        lines = [self.ws.plain(l.rstrip()) for l in said.getvalue().splitlines() if l.strip()]
+        plan = app.plan_summary(lines)
+        self.assertEqual(plan['summary'], '2 posts to 1 platform, 2 items. Skipped: tiktok (no account chosen).')
+        self.assertEqual(plan['posts'], [{'post': 'short-01', 'to': ['instagram'], 'skipped': [{'platform': 'tiktok', 'why': 'no account chosen'}]}, {'post': 'quote-01', 'to': ['instagram'], 'skipped': []}])
+
+    def test_check_what_will_be_sent_carries_the_summary(self):
+        self.make_run(approved=False)
+        (self.root / 'plan.txt').write_text('short-01: no account chosen for tiktok\n2031-01-07T12:15  instagram  short-01     1 file(s)  Speed to lead wins the work.\n1 post(s) ready as drafts. Nothing was sent.\n')
+        status, d, _ = self.call('/api/runs/demo/send', {'mode': 'preview'})
+        t = self.task(d['task'])
+        self.assertEqual(t['plan']['summary'], '1 post to 1 platform, 1 item. Skipped: tiktok (no account chosen).')
+        self.assertEqual(t['lines'][0], 'Short-01: no account chosen for tiktok')  # the raw lines are still there
+
+
+class AccountsCommand(unittest.TestCase):
+    ANSWER = {'results': {'accounts': [{'platform': 'Instagram', 'name': 'acmeroofing', 'id': 'ig-111', 'avatar': 'x'}, {'platform': 'facebook', 'name': 'Acme Roofing', 'id': 'fb-333'}, {'platform': 'tiktok', 'name': 'no id'}]}}
+
+    def run_cli(self, *args, file):
+        said, asked = io.StringIO(), []
+        def fake_call(method, path, *a, **k):
+            asked.append((method, path))
+            return self.ANSWER
+        with mock.patch.object(social_drafts, 'call', fake_call), mock.patch.object(social_drafts, 'ACCOUNTS', file), \
+                mock.patch.dict(os.environ, {'HIGHLEVEL_LOCATION_ID': 'loc-9876'}), contextlib.redirect_stdout(said):
+            social_drafts.main(['accounts', *args])
+        return said.getvalue(), asked
+
+    def test_accounts_come_back_as_data_and_the_old_commands_still_work(self):
+        with tempfile.TemporaryDirectory() as d:
+            file = Path(d) / 'social.accounts.json'
+            want = [{'platform': 'instagram', 'name': 'acmeroofing', 'id': 'ig-111'}, {'platform': 'facebook', 'name': 'Acme Roofing', 'id': 'fb-333'}]
+            out, asked = self.run_cli('--json', file=file)
+            self.assertEqual((json.loads(out), asked), (want, [('GET', '/social-media-posting/loc-9876/accounts')]))
+            self.assertFalse(file.exists())
+            self.assertEqual(self.run_cli(file=file)[0], 'instagram\tacmeroofing\tig-111\nfacebook\tAcme Roofing\tfb-333\n')
+            out, _ = self.run_cli('--save', 'instagram=ACMEroofing', file=file)
+            self.assertIn('Saved 1 accounts to social.accounts.json', out)
+            self.assertEqual(file.read_text(), json.dumps({'instagram': 'ig-111'}, indent=2))
+            with self.assertRaises(SystemExit):
+                self.run_cli('--save', 'facebook=Nobody', file=file)
 
 
 class ResultsAndLibrary(AppCase):

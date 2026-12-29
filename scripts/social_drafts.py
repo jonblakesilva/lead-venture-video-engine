@@ -16,10 +16,11 @@ approved first. Choose your accounts once with `accounts --save`.
 Usage:
   python scripts/social_drafts.py accounts
   python scripts/social_drafts.py accounts --save instagram="yourhandle" facebook="Your Page"
+  python scripts/social_drafts.py accounts --json        (the same list as data, used by the app)
   python scripts/social_drafts.py draft out/content/content.json --account linkedin=ACCOUNT_ID [--send]
   python scripts/social_drafts.py plan out/runs/NAME/schedule.json [--send] [--schedule]
 """
-import argparse, datetime, hashlib, json, mimetypes, os, urllib.error, urllib.request, uuid
+import re, argparse, datetime, hashlib, json, mimetypes, os, urllib.error, urllib.request, uuid
 from zoneinfo import ZoneInfo
 from pathlib import Path
 
@@ -195,27 +196,39 @@ def chosen_accounts(pairs, file=ACCOUNTS):
     return {**saved, **{k.lower(): v for k, v in (x.split('=', 1) for x in pairs)}}
 
 
+def connected_accounts(location=None):
+    """The accounts connected in the planner, as data: [{'platform', 'name', 'id'}]."""
+    r = call('GET', f'/social-media-posting/{location or env("HIGHLEVEL_LOCATION_ID")}/accounts')
+    found = (r.get('results') or r).get('accounts') or []
+    # Leave out accounts that can no longer post, and say page or profile so same-named accounts can be told apart.
+    live = [x for x in found if isinstance(x, dict) and x.get('id') and not x.get('isExpired') and not x.get('deleted') and x.get('active', True)]
+    return [{'platform': str(x.get('platform') or '').lower(), 'name': str(x.get('name') or '') + (f' ({x["type"]})' if x.get('type') in ('page', 'profile') and sum(y.get('platform') == x.get('platform') for y in live) > 1 else ''), 'id': str(x['id'])} for x in live]
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     sub = p.add_subparsers(dest='cmd', required=True)
-    acc = sub.add_parser('accounts'); acc.add_argument('--save', nargs='+', metavar='PLATFORM=NAME', help='Remember which account to use for each platform, by its name')
+    acc = sub.add_parser('accounts'); acc.add_argument('--save', nargs='+', metavar='PLATFORM=NAME', help='Remember which account to use for each platform, by its name'); acc.add_argument('--json', action='store_true', help='Print the list as JSON')
     pl = sub.add_parser('plan'); pl.add_argument('schedule'); pl.add_argument('--account', action='append', default=[], metavar='PLATFORM=ID'); pl.add_argument('--send', action='store_true'); pl.add_argument('--schedule', dest='scheduled', action='store_true', help='Schedule each post for its date instead of saving drafts')
     d = sub.add_parser('draft'); d.add_argument('content'); d.add_argument('--account', action='append', default=[], metavar='PLATFORM=ID'); d.add_argument('--send', action='store_true')
     a = p.parse_args(argv)
     if a.cmd == 'accounts':
-        r = call('GET', f'/social-media-posting/{env("HIGHLEVEL_LOCATION_ID")}/accounts')
-        found = (r.get('results') or r).get('accounts', [])
-        for x in found:
-            print(f'{x.get("platform")}\t{x.get("name")}\t{x.get("id")}')
+        found = connected_accounts()
+        if a.json:
+            print(json.dumps(found))
+        else:
+            for x in found:
+                print(f'{x["platform"]}\t{x["name"]}\t{x["id"]}')
         if a.save:
             picked = {}
             for platform, name in (x.split('=', 1) for x in a.save):
-                match = [x for x in found if x.get('platform') == platform.lower() and str(x.get('name', '')).lower() == name.lower()]
+                match = [x for x in found if x['platform'] == platform.lower() and name.lower() in (x['name'].lower(), re.sub(r' \((page|profile)\)$', '', x['name'].lower()))]
                 if len(match) != 1:
                     raise SystemExit(f'Expected one {platform} account named "{name}", found {len(match)}. Nothing was saved.')
                 picked[platform.lower()] = match[0]['id']
             ACCOUNTS.write_text(json.dumps(picked, indent=2))
-            print(f'Saved {len(picked)} accounts to {ACCOUNTS.name}')
+            if not a.json:
+                print(f'Saved {len(picked)} accounts to {ACCOUNTS.name}')
         return
     if a.cmd == 'plan':
         schedule = json.loads(Path(a.schedule).read_text(encoding='utf-8'))
