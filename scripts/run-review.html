@@ -95,7 +95,7 @@ for(const n of data.report.notes||[])$('#notes').append(el('div',{className:'not
 for(const n of data.report.learned||[])$('#notes').append(el('div',{className:'note',textContent:'From your results: '+n}))
 const cuts=data.report.cuts||[]
 if(cuts.length)$('#notes').append(el('div',{className:'note',textContent:'Words removed automatically: '+cuts.map(c=>'"'+c.text+'"').join(', ')+'. Listen for these in the videos.'}))
-const ALL=['instagram','facebook','tiktok','youtube','linkedin','google']
+const ALL=['instagram','facebook','tiktok','youtube','linkedin','google','pinterest']
 const SHAPE={feed:'4:5 for the feed',square:'square',wide:'widescreen'}
 const isVideo=p=>p.media[0].endsWith('.mp4')
 const player=p=>el('video',{src:p.media[0],controls:true,playsInline:true,preload:'metadata'})
@@ -140,7 +140,7 @@ const words=(p,i,set)=>{
 const fields=(p,i,set,title)=>{
   const w=words(p,i,set)
   const when=el('input',{type:'datetime-local',value:p.when,id:'w'+i});when.oninput=()=>{p.when=when.value}
-  const chips=el('div',{className:'row'},...ALL.filter(x=>p.platforms.includes(x)||(!isVideo(p)?!['tiktok','youtube'].includes(x):x!=='google')).map(x=>{
+  const chips=el('div',{className:'row'},...ALL.filter(x=>p.platforms.includes(x)||(!isVideo(p)?!['tiktok','youtube'].includes(x):!['google','pinterest'].includes(x))).map(x=>{
     const b=el('button',{textContent:x});b.setAttribute('aria-pressed',p.platforms.includes(x))
     b.onclick=()=>{set('platforms',p.platforms.includes(x)?p.platforms.filter(y=>y!==x):[...p.platforms,x]);b.setAttribute('aria-pressed',p.platforms.includes(x));w.refresh()};return b}))
   const use=el('button',{textContent:'Include this post'});use.setAttribute('aria-pressed',p.include!==false)

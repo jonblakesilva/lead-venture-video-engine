@@ -257,6 +257,15 @@ def story_media(media):
     return out
 
 
+def brand_url():
+    """The brand's website as an https link, for a pin to point at."""
+    try:
+        url = str(json.loads((Path(__file__).resolve().parents[1] / 'brand.config.json').read_text()).get('url') or '').strip()
+    except (OSError, ValueError):
+        return ''
+    return url if url.startswith('https://') else ('https://' + url.split('://')[-1] if url else '')
+
+
 def platform_details(platform, post, kind, account=None, media=None):
     """Fields to lay over a post's body for a story or a pin: {} when the platform needs nothing more.
 
@@ -281,16 +290,16 @@ def platform_details(platform, post, kind, account=None, media=None):
     if platform == 'pinterest':
         if not media or kinds[0] not in PIN_PICTURE:
             raise Refused('Pinterest is set up for picture pins only (JPEG or PNG). Video pins are not turned on: how the planner wants their cover picture is not confirmed.')
+        # A board is optional. Pins published from this planner without one go to the account's default board
+        # (seen on real published pins, which carry only a title and a link, or no details at all).
         boards = pinterest_board_ids(post)
-        if not boards:
-            raise Refused('Pinterest needs a board: pick one in the app under "Where posts go", or save its board ID as "pinterest_board" in social.accounts.json.')
         if len(boards) > PIN_BOARDS:
             raise Refused(f'Pinterest takes up to {PIN_BOARDS} boards for one pin. {len(boards)} are chosen.')
-        if not account:
-            raise Refused('Pinterest needs its account chosen before a board can be used.')
         text, title = words_for(post, platform)
-        pin = {'title': ' '.join((title or text).split())[:PIN_TITLE], 'pinterestBoards': [{'accountId': account, 'boards': boards}]}
-        link = str(post.get('link') or '').strip()
+        pin = {'title': ' '.join((title or text).split())[:PIN_TITLE]}
+        if boards and account:
+            pin['pinterestBoards'] = [{'accountId': account, 'boards': boards}]
+        link = str(post.get('link') or brand_url() or '').strip()
         if link.startswith('https://') and len(link) <= PIN_LINK:
             pin['link'] = link
         # One picture per pin: a carousel goes up as its first page.

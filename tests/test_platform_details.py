@@ -70,13 +70,15 @@ class Stories(unittest.TestCase):
 
 
 class Pins(unittest.TestCase):
-    def test_pin_needs_a_board(self):
+    def test_pin_without_a_board_goes_to_the_default_board(self):
+        # Real published pins from this planner carry a title and a link and no board.
         with no_saved_board():
-            with self.assertRaises(sd.Refused) as e:
-                sd.platform_details('pinterest', QUOTE, 'quote', 'PIN', [PNG])
-            self.assertIn('Pinterest needs a board: pick one in', str(e.exception))
-            self.assertIsNone(sd.post_payload(QUOTE, 'pinterest', 'PIN', 'U', [PNG]))
-            self.assertIn('needs a board', sd.why_not('quote-01', 'pinterest'))
+            got = sd.platform_details('pinterest', QUOTE, 'quote', 'PIN', [PNG])
+            self.assertEqual(got['type'], 'post')
+            self.assertNotIn('pinterestBoards', got['pinterestPostDetails'])
+            self.assertTrue(got['pinterestPostDetails']['title'])
+            self.assertTrue(got['pinterestPostDetails'].get('link', 'https://').startswith('https://'))
+            self.assertIsNotNone(sd.post_payload(QUOTE, 'pinterest', 'PIN', 'U', [PNG]))
 
     def test_pin_fields(self):
         post = {**QUOTE, 'pinterest_board': '987654321098765432', 'link': 'https://example.com/guide'}
@@ -114,8 +116,8 @@ class Pins(unittest.TestCase):
         with self.assertRaises(sd.Refused) as e:
             sd.platform_details('pinterest', {**post, 'pinterest_boards': [str(i) for i in range(26)]}, 'quote', 'PIN', [PNG])
         self.assertIn('up to 25', str(e.exception))
-        with self.assertRaises(sd.Refused):
-            sd.platform_details('pinterest', post, 'quote', None, [PNG])
+        # With no account id the board cannot be attached, so the pin goes to the default board.
+        self.assertNotIn('pinterestBoards', sd.platform_details('pinterest', post, 'quote', None, [PNG])['pinterestPostDetails'])
 
     def test_boards_are_read_from_the_accounts_list_without_changing_anything(self):
         calls = []

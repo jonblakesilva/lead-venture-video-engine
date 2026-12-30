@@ -96,7 +96,7 @@ The accounts to post to are chosen in the page, under **Where posts go**. The te
 - **Brands.** Add a brand in the Brands panel (name, color, logo, handle, website, word list). Pick the brand when you start a video. Each brand has its own connection, accounts and results, and a run can never be sent with another brand's connection.
 - **Covers.** Each short gets a cover image when a good frame exists. It is sent with the video to Instagram and Facebook.
 - **Stories.** Run with `--stories` to also make each quote card in story size. Story posts are added switched off; turn them on in the review page.
-- **Pinterest.** Needs a board ID saved as `pinterest_board` in `social.accounts.json`. Picture pins only.
+- **Pinterest.** Turn it on for a quote card or carousel on the review page. The pin gets a title and a link to your website and goes to your account's default board. To use another board, save its ID as `pinterest_board` in `social.accounts.json`. Picture pins only; a carousel goes up as its cover.
 
 ## Not built yet
 

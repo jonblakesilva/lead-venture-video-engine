@@ -34,8 +34,8 @@ YOUTUBE_CHANNEL = re.compile(r'[A-Za-z0-9@._:/-]{3,120}')
 RUN = re.compile(r'[a-z0-9_][a-z0-9_-]{0,79}')
 CLOCK = re.compile(r'([01]\d|2[0-3]):[0-5]\d')
 WHEN = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?')
-PLATFORMS = ('instagram', 'facebook', 'tiktok', 'youtube', 'linkedin', 'google')
-ACCOUNT_PLATFORMS = PLATFORMS + ('pinterest',)  # shown in "Where posts go" even before any account is found
+PLATFORMS = ('instagram', 'facebook', 'tiktok', 'youtube', 'linkedin', 'google', 'pinterest')
+ACCOUNT_PLATFORMS = PLATFORMS  # shown in "Where posts go" even before any account is found
 PLATFORM = re.compile(r'[a-z0-9_-]{1,30}')
 ACCOUNT_ID = re.compile(r'[^\x00-\x1f\x7f]{1,200}')
 # The lines `social_drafts.py plan` prints: one per item that is ready or sent, and one per item it skipped.
