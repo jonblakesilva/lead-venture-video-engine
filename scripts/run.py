@@ -590,6 +590,9 @@ def main(argv=None):
                 try:
                     cover.make(pub / f'{tag}.mp4', part, 0, end - start, (drawn.get('hook') or {}).get('text') or c['opening']['text'], run / 'shorts' / f'{tag}-cover.jpg',
                                drawn.get('brand') or brand, [n for n in names.values() if n != tag], drawn.get('focus'), report['notes'])
+                except ImportError:  # face tools are an optional extra
+                    if not any('requirements-media' in n for n in report['notes']):
+                        report['notes'].append('Covers were skipped. Run: pip install -r requirements-media.txt')
                 except subprocess.CalledProcessError:
                     report['notes'].append(f'{tag}: the cover could not be drawn, so the platform will pick a frame.')
             short = {'file': files[pick]['vertical'], 'files': files[pick], 'text': ' '.join(w['text'] for w in part), 'start': c['start'], 'end': c['end'], 'hook_score': c['opening']['score']}
