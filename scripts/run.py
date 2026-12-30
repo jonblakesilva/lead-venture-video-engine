@@ -380,6 +380,8 @@ def build_schedule(run, shorts, long_video, pack, start, times, timezone, made_w
             line = (captions.sentences(twin['text']) or [twin['text']])[0]
             add('story', n.group(1), line, [f.relative_to(run).as_posix()], ['instagram', 'facebook'], when=twin['when'])
             posts[-1]['include'] = False
+    for q in posts:  # names the run in a pin's link tracking
+        q.setdefault('campaign', Path(run).name)
     return {'approved': False, 'timezone': timezone, 'made_with': made_with or {}, 'note': 'Review every post. Set approved to true only when the words, media and dates are right.', 'posts': posts}
 
 

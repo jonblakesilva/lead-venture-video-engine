@@ -140,11 +140,17 @@ const words=(p,i,set)=>{
 const fields=(p,i,set,title)=>{
   const w=words(p,i,set)
   const when=el('input',{type:'datetime-local',value:p.when,id:'w'+i});when.oninput=()=>{p.when=when.value}
+  let pinShown=()=>{}
   const chips=el('div',{className:'row'},...ALL.filter(x=>p.platforms.includes(x)||(!isVideo(p)?!['tiktok','youtube'].includes(x):!['google','pinterest'].includes(x))).map(x=>{
     const b=el('button',{textContent:x});b.setAttribute('aria-pressed',p.platforms.includes(x))
-    b.onclick=()=>{set('platforms',p.platforms.includes(x)?p.platforms.filter(y=>y!==x):[...p.platforms,x]);b.setAttribute('aria-pressed',p.platforms.includes(x));w.refresh()};return b}))
+    b.onclick=()=>{set('platforms',p.platforms.includes(x)?p.platforms.filter(y=>y!==x):[...p.platforms,x]);b.setAttribute('aria-pressed',p.platforms.includes(x));w.refresh();pinShown()};return b}))
   const use=el('button',{textContent:'Include this post'});use.setAttribute('aria-pressed',p.include!==false)
-  const box=el('div',{},el('h2',{textContent:title}),...w.nodes,el('label',{htmlFor:'w'+i,textContent:'Date and time ('+s.timezone+')'}),when,el('label',{textContent:'Post to'}),chips,el('p',{},use))
+  // A pin can point at a page. Shown only while Pinterest is on for this post.
+  const link=el('input',{type:'url',value:p.link||'',id:'l'+i,placeholder:'https:// page this pin should open (empty = your website)'})
+  link.oninput=()=>{const v=link.value.trim();if(v)p.link=v;else delete p.link;link.setCustomValidity(!v||/^https:\/\/\S+$/.test(v)?'':'Start with https://')}
+  const linkRow=el('div',{},el('label',{htmlFor:'l'+i,textContent:'Pin link'}),link)
+  pinShown=()=>{linkRow.hidden=!p.platforms.includes('pinterest')};pinShown()
+  const box=el('div',{},el('h2',{textContent:title}),...w.nodes,el('label',{htmlFor:'w'+i,textContent:'Date and time ('+s.timezone+')'}),when,el('label',{textContent:'Post to'}),chips,linkRow,el('p',{},use))
   return {box,use,when}
 }
 const done=new Set()

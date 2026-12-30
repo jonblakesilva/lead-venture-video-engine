@@ -83,7 +83,7 @@ class Pins(unittest.TestCase):
     def test_pin_fields(self):
         post = {**QUOTE, 'pinterest_board': '987654321098765432', 'link': 'https://example.com/guide'}
         body = sd.post_payload(post, 'pinterest', 'PIN', 'U', [PNG, PNG])
-        self.assertEqual(body['pinterestPostDetails'], {'title': QUOTE['title'], 'link': 'https://example.com/guide', 'pinterestBoards': [{'accountId': 'PIN', 'boards': ['987654321098765432']}]})
+        self.assertEqual(body['pinterestPostDetails'], {'title': QUOTE['title'], 'link': 'https://example.com/guide?utm_source=pinterest&utm_medium=social&utm_campaign=video-posts', 'pinterestBoards': [{'accountId': 'PIN', 'boards': ['987654321098765432']}]})
         self.assertEqual((body['type'], body['media'], body['summary'], body['accountIds']), ('post', [PNG], QUOTE['text'], ['PIN']))
         self.assertNotIn('boardIds', body['pinterestPostDetails'])  # the old field is being removed by HighLevel
 
@@ -136,3 +136,17 @@ class Pins(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PinLinks(unittest.TestCase):
+    def test_tracking_is_added_once(self):
+        self.assertEqual(sd.tracked('https://example.com/guide', 'My Run 3'), 'https://example.com/guide?utm_source=pinterest&utm_medium=social&utm_campaign=my-run-3')
+        self.assertEqual(sd.tracked('https://example.com/?a=1', None), 'https://example.com/?a=1&utm_source=pinterest&utm_medium=social&utm_campaign=video-posts')
+        kept = 'https://example.com/x?utm_source=pinterest&utm_medium=social&utm_campaign=blog-launch'
+        self.assertEqual(sd.tracked(kept, 'run'), kept)
+        self.assertEqual(sd.tracked('http://example.com', 'run'), 'http://example.com')
+
+    def test_a_pin_uses_the_posts_own_link(self):
+        with no_saved_board():
+            got = sd.platform_details('pinterest', {**QUOTE, 'link': 'https://example.com/blog/post', 'campaign': 'pre-call'}, 'quote', 'PIN', [PNG])
+        self.assertEqual(got['pinterestPostDetails']['link'], 'https://example.com/blog/post?utm_source=pinterest&utm_medium=social&utm_campaign=pre-call')

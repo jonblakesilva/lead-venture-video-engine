@@ -842,10 +842,12 @@ class Workspace:
             was = before[p['id']]
             # The words, dates and platforms can change. The files cannot, so an edited file can never point somewhere else on this computer.
             # That covers the other shapes of a short ("files"), its cover image and which style of a short a post is.
-            if any(p.get(k) != was.get(k) for k in ('media', 'kind', 'files', 'variant', 'group', 'cover')):
+            if any(p.get(k) != was.get(k) for k in ('media', 'kind', 'files', 'variant', 'group', 'cover', 'campaign')):
                 raise Refuse(400, f'{p["id"]}: the media files do not match this run.')
             if not isinstance(p.get('alternate', False), bool):
                 raise Refuse(400, f'{p["id"]}: alternate must be true or false.')
+            if not (isinstance(p.get('link', ''), str) and len(p.get('link', '')) <= 2048 and (p.get('link', '') == '' or p['link'].startswith('https://')) and not any(c.isspace() for c in p.get('link', ''))):
+                raise Refuse(400, f'{p["id"]}: the link must start with https:// and have no spaces.')
             if not isinstance(p.get('text'), str) or len(p['text']) > 5000:
                 raise Refuse(400, f'{p["id"]}: the post text is missing or too long.')
             # The words written for each platform: {"instagram": {"text": "...", "title": "..."}}. Plain words only, nothing else rides along.

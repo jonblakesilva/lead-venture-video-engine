@@ -266,6 +266,14 @@ def brand_url():
     return url if url.startswith('https://') else ('https://' + url.split('://')[-1] if url else '')
 
 
+def tracked(link, campaign=None):
+    """Add tracking to a pin's link so clicks show up as coming from Pinterest. A link that already has tracking is left alone."""
+    if not link.startswith('https://') or 'utm_source=' in link:
+        return link
+    name = re.sub(r'[^a-z0-9]+', '-', str(campaign or 'video-posts').lower()).strip('-') or 'video-posts'
+    return link + ('&' if '?' in link else '?') + f'utm_source=pinterest&utm_medium=social&utm_campaign={name}'
+
+
 def platform_details(platform, post, kind, account=None, media=None):
     """Fields to lay over a post's body for a story or a pin: {} when the platform needs nothing more.
 
@@ -299,7 +307,7 @@ def platform_details(platform, post, kind, account=None, media=None):
         pin = {'title': ' '.join((title or text).split())[:PIN_TITLE]}
         if boards and account:
             pin['pinterestBoards'] = [{'accountId': account, 'boards': boards}]
-        link = str(post.get('link') or brand_url() or '').strip()
+        link = tracked(str(post.get('link') or brand_url() or '').strip(), post.get('campaign'))
         if link.startswith('https://') and len(link) <= PIN_LINK:
             pin['link'] = link
         # One picture per pin: a carousel goes up as its first page.
