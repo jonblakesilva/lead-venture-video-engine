@@ -11,7 +11,7 @@ import argparse, importlib.util, json, os, re, shutil, subprocess, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import connection  # noqa: E402
+import connection, white_label  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SETTINGS = ('HIGHLEVEL_TOKEN', 'HIGHLEVEL_LOCATION_ID', 'HIGHLEVEL_USER_ID')
@@ -65,17 +65,17 @@ def checks(root=ROOT, environ=os.environ):
     add('Your brand', 'Brand file', brand.get('name'), 'Run: python scripts/white_label.py --name "Your Business" --accent "#F97316" --activate')
     add('Your brand', 'Logo', brand.get('logo') and (root / 'public' / str(brand.get('logo', '')).lstrip('/')).is_file(), 'Put your logo in public/brand/ and set "logo" in brand.config.json', need=False)
     add('Your brand', 'Handle for the follow button', brand.get('handle'), 'Set "handle" in brand.config.json, like "@yourname"', need=False)
-    found = connection.load(environ)  # the environment first, then the connection saved by the app. The key itself is never reported.
+    mine, first = white_label.active_id(root), white_label.owner(root)
+    found = connection.load(environ, mine, first)  # the environment first, then the active brand's connection saved by the app. The key itself is never reported.
     for key, name in connection.NAMES.items():
         add('Send to your social planner', f'{name} is set', found[key], 'Open the app and use "Connect", or see docs/CONNECT.md', need=False,
             note='from ' + connection.WHERE[found['source'][key]] if found[key] else '')
-    accounts = {}
-    try:
-        accounts = json.loads((root / 'social.accounts.json').read_text())
-    except (OSError, ValueError):
-        pass
+    accounts = white_label.accounts(mine, root=root)  # the active brand's own accounts
     add('Send to your social planner', 'Accounts chosen', accounts, 'Open the app and use "Where posts go", or run: python scripts/social_drafts.py accounts', need=False)
     add('Extras', 'Asset library', (root / 'public' / 'library' / 'library.json').is_file(), 'Copy examples/library.sources.json to library.sources.json, edit it, then run: python scripts/assets.py sync library.sources.json', need=False)
+    tube = connection.youtube_key(environ)
+    add('Extras', 'YouTube numbers without an export file', tube['key'], 'Optional. Paste a YouTube Data API key in the app under "What is working", or run: python scripts/connection.py youtube (docs/CONNECT.md)', need=False,
+        note='key from ' + connection.WHERE[tube['source']] if tube['key'] else '')
     add('Extras', 'Results recorded', (root / 'learn' / 'posts.jsonl').is_file(), 'Nothing to do yet. This fills in after your first posts go out.', need=False)
     return out
 

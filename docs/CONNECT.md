@@ -125,3 +125,70 @@ Two optional settings: `LVVE_CONFIG_DIR` puts the private file in another folder
 Nothing is ever saved when a check fails, so it is safe to try again.
 
 **A note on the user ID.** You only need it by hand when the team cannot be listed. In HighLevel it is usually under **Settings**, **My Staff**: open the person and copy the ID at the end of the address.
+
+## More than one brand (clients)
+
+Each brand has its own connection, because each client is its own sub-account with its own key and Location ID.
+
+1. In the app, open **Brands** and press **Add a brand** (name, main color, logo, handle, website, word list).
+2. Open **Where posts go**, pick that brand in the **Brand** list at the top, then do Steps 1 to 3 above with that client's key and Location ID.
+3. Press **Find my connected accounts** and pick that brand's accounts.
+
+What keeps clients apart:
+
+- **A run keeps its brand.** The brand you pick when you start a run is saved in the run's folder (`work/brand.json`). It is made in that look, and carrying it on later goes back to the same brand.
+- **A run is sent through its own brand.** Sending uses the connection and accounts of the run's brand, whichever brand is active at that moment.
+- **Sending stops instead of guessing.** If the run's brand has no connection or no accounts, or the connection in use belongs to another brand, nothing is sent and the message names the brand.
+- **Results are kept apart.** Each brand's numbers are in its own folder (`learn/` for the first brand, `learn/brands/ID/` for the others), so one client's results never set another client's defaults.
+
+What you saved before you had a second brand (the connection, `social.accounts.json`, the results in `learn/`) belongs to the brand that was active at that time. Nothing has to be moved.
+
+The three environment variables still win, and they apply to every brand. Use them only on a computer that posts for one business.
+
+In the terminal, add `--brand ID` (see `python scripts/white_label.py --list` for the IDs):
+
+```
+python scripts/connection.py set --brand acme-roofing
+python scripts/connection.py status --brand acme-roofing
+python scripts/social_drafts.py accounts --brand acme-roofing --save instagram="acmeroofing"
+python scripts/run.py footage.mp4 --brand acme-roofing
+```
+
+## Optional: YouTube numbers without an export file
+
+The app can read the public views, likes and comments of your recent videos and match them to the posts made here (**What is working**, **Get my YouTube numbers**). It needs a free YouTube Data API key. The key only reads public numbers. It cannot post, and it does not sign in to your channel.
+
+How long people watched (retention, watch %) is not public, so it does not come this way. Keep adding that with the export file under a run.
+
+**Make the key (about 3 minutes):**
+
+1. Open the Google Cloud console (console.cloud.google.com) and sign in. Any Google account works: it does not have to be the one that owns the channel.
+2. Create a project (the name does not matter).
+3. Open **APIs and Services**, then **Library**. Search for **YouTube Data API v3**, open it and press **Enable**.
+4. Open **APIs and Services**, then **Credentials**. Press **Create credentials**, then **API key**. Copy the key.
+5. Restrict it: open the key, and under **API restrictions** choose **Restrict key** and tick only **YouTube Data API v3**. Leave **Application restrictions** on **None** (the app runs on your computer, not on a website). Save.
+
+**Use it:** in the app, under **What is working**, pick the brand, type the channel handle (like `@yourname`), paste the key and press **Get my YouTube numbers**. The key is kept only when it works, in the same place as the planner key (your system keychain, or the private file outside this folder), and it is never shown again. The channel is remembered for each brand. One key works for every brand.
+
+In the terminal:
+
+```
+python scripts/connection.py youtube                       # type the key (hidden)
+python scripts/results_youtube.py --channel @yourhandle     # fetch, match, add the numbers
+python scripts/results_youtube.py --channel @yourhandle --dry-run   # show what matches, add nothing
+```
+
+`YOUTUBE_API_KEY` in the environment wins over the saved key.
+
+It costs three requests for up to 50 videos, out of the 10,000 a day a key normally gets for free. Answers are kept for an hour (`out/cache/youtube`), so asking again within the hour costs nothing.
+
+| What you see | What it means | What to do |
+|---|---|---|
+| That YouTube key was not accepted. | The key was copied wrong or deleted. | Copy the whole key again. |
+| YouTube Data API v3 is not turned on for this key. | Step 3 was skipped. | Enable the API in the Library, then try again. |
+| This key is restricted in a way that blocks this computer. | The key has a website or IP restriction. | Set Application restrictions to None. |
+| The YouTube key has used up its requests for today. | The daily limit was reached. | Try again after midnight Pacific time. |
+| No YouTube channel was found for @name. | The handle is misspelled. | Copy the handle from your channel page. |
+| No posts matched yet. | No video's title or description starts like a post made here. | Posts are recorded when a run is sent. Videos uploaded by hand match only if the title or description opens with the same words. |
+
+Numbers are only ever what YouTube returned. Likes that are hidden, or comments that are turned off, come back with no number and are recorded as 0, the same as an export file without that column.

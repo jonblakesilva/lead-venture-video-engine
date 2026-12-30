@@ -30,9 +30,14 @@ article.styles{grid-template-columns:1fr}
 .three .spare video{opacity:.6}
 label.pick{display:flex;gap:8px;align-items:center;font-weight:600;margin:10px 0 0;cursor:pointer}
 label.pick input{width:20px;height:20px;accent-color:#f97316}
+select,input[type=text]{font:inherit;font-size:16px;color:#fff;background:#13151d;border:1px solid #3a4051;border-radius:10px;padding:0 12px;min-height:44px}
+input[type=text]{width:100%}
+.count{display:block;margin-top:4px}.count.over{color:#fb923c;font-weight:700}
+[hidden]{display:none!important}
 @media(max-width:720px){article{grid-template-columns:1fr}}
 </style>
 <main>
+<div id="preview" class="note" role="status" hidden style="font-size:18px;font-weight:700;border-left-width:8px;padding:16px 18px">Quick preview. Lower quality on purpose. Check the clips and words, then make the final version.</div>
 <h1>Review before anything goes out</h1>
 <p>Watch each video with sound. Fix the words and dates here. Nothing has been posted.</p>
 <div id="notes"></div>
@@ -74,6 +79,13 @@ const model={
   },
   /* Words and platforms are shared by every style of one short. */
   share:(s,g,field,value)=>{for(const p of model.of(s,g))p[field]=Array.isArray(value)?[...value]:value},
+  /* A post carries "text" (one text for everywhere) and "texts": the words written for each platform, {instagram:{text,title}}.
+     A platform gets its own words when it has some, else the one text. The sender (social_drafts.py) picks the same way. */
+  words:(p,x)=>{const t=p.texts&&p.texts[x];return t&&typeof t.text==='string'&&t.text.trim()?t.text:p.text||''},
+  heading:(p,x)=>{const t=p.texts&&p.texts[x];return t&&typeof t.title==='string'&&t.title.trim()?t.title:p.title||''},
+  write:(p,x,field,value)=>{p.texts=p.texts||{};const t={...(p.texts[x]||{}),[field]:value};if(typeof t.text!=='string')t.text=p.text||'';p.texts[x]=t},
+  /* Copy one platform's words to every other platform of the post, and make them the one text too. Titles stay as they are. */
+  sameForAll:(p,x)=>{const v=model.words(p,x);p.text=v;for(const y of new Set([...p.platforms,...Object.keys(p.texts||{})]))model.write(p,y,'text',v)},
 }
 </script>
 <script>
@@ -89,15 +101,50 @@ const isVideo=p=>p.media[0].endsWith('.mp4')
 const player=p=>el('video',{src:p.media[0],controls:true,playsInline:true,preload:'metadata'})
 const shapes=p=>{const more=Object.keys(p.files||{}).filter(k=>SHAPE[k]);return more.length?el('small',{textContent:'Also made: '+more.map(k=>SHAPE[k]).join(', ')+'. Each platform gets the shape that fits it best.'}):''}
 const count=()=>{const on=s.posts.filter(p=>p.include!==false).length, back=s.posts.filter(p=>p.include===false&&p.alternate).length;$('#count').textContent=on+' of '+(s.posts.length-back)+' posts included'+(back?'. '+back+' other styles kept back':'')}
+/* The most each platform takes (scripts/captions.py LIMITS), and the length that reads best where that is shorter. */
+const LIMIT={instagram:{text:2200},facebook:{text:5000},tiktok:{text:2200,aim:150},youtube:{text:5000,title:100},linkedin:{text:3000},google:{text:1500,aim:300},pinterest:{text:500,title:100}}
+/* The words of one post. A run with words written per platform shows one box at a time, picked from a list.
+   An older run has one text for everywhere and keeps its one box. */
+const words=(p,i,set)=>{
+  if(!p.texts||typeof p.texts!=='object'){
+    const text=el('textarea',{value:p.text,id:'t'+i});text.oninput=()=>set('text',text.value)
+    return {nodes:[el('label',{htmlFor:'t'+i,textContent:'Post text'}),text],refresh:()=>{}}
+  }
+  const pick=el('select',{id:'p'+i}), text=el('textarea',{id:'t'+i}), tally=el('small',{className:'count'})
+  const head=el('input',{type:'text',id:'h'+i}), headLabel=el('label',{htmlFor:'h'+i,textContent:'Title'}), headTally=el('small',{className:'count'})
+  const same=el('button',{textContent:'Same for all',title:'Use these words on every platform of this post'})
+  const push=()=>{set('texts',JSON.parse(JSON.stringify(p.texts)));set('text',p.text)}
+  const meter=(node,n,max,aim)=>{node.textContent=n+' of '+max+' characters'+(aim?'. Best under '+aim:'')+(n>max?'. Too long for '+pick.value:'');node.classList.toggle('over',n>max)}
+  const limit=()=>LIMIT[pick.value]||{text:5000}
+  const show=()=>{
+    const x=pick.value, lim=limit(), titled=!!lim.title&&(x!=='youtube'||isVideo(p))
+    text.value=model.words(p,x);meter(tally,text.value.length,lim.text,lim.aim)
+    for(const n of [head,headLabel,headTally])n.hidden=!titled
+    if(titled){head.value=model.heading(p,x);meter(headTally,head.value.length,lim.title)}
+  }
+  const refresh=()=>{
+    const was=pick.value
+    pick.replaceChildren(...p.platforms.map(x=>el('option',{value:x,textContent:x})))
+    if(p.platforms.includes(was))pick.value=was
+    for(const n of [pick,text,head,same])n.disabled=!p.platforms.length
+    show()
+  }
+  pick.onchange=show
+  text.oninput=()=>{model.write(p,pick.value,'text',text.value);push();meter(tally,text.value.length,limit().text,limit().aim)}
+  head.oninput=()=>{model.write(p,pick.value,'title',head.value);push();meter(headTally,head.value.length,limit().title)}
+  same.onclick=()=>{model.sameForAll(p,pick.value);push();show();same.textContent='Copied to all';setTimeout(()=>{same.textContent='Same for all'},1500)}
+  refresh()
+  return {nodes:[el('label',{htmlFor:'p'+i,textContent:'Post text for'}),el('div',{className:'row'},pick,same),headLabel,head,headTally,el('label',{htmlFor:'t'+i,textContent:'Words'}),text,tally],refresh}
+}
 /* Words, date, platforms and the include switch for one post. peers are other posts that share its words and platforms. */
 const fields=(p,i,set,title)=>{
-  const text=el('textarea',{value:p.text,id:'t'+i});text.oninput=()=>set('text',text.value)
+  const w=words(p,i,set)
   const when=el('input',{type:'datetime-local',value:p.when,id:'w'+i});when.oninput=()=>{p.when=when.value}
   const chips=el('div',{className:'row'},...ALL.filter(x=>p.platforms.includes(x)||(!isVideo(p)?!['tiktok','youtube'].includes(x):x!=='google')).map(x=>{
     const b=el('button',{textContent:x});b.setAttribute('aria-pressed',p.platforms.includes(x))
-    b.onclick=()=>{set('platforms',p.platforms.includes(x)?p.platforms.filter(y=>y!==x):[...p.platforms,x]);b.setAttribute('aria-pressed',p.platforms.includes(x))};return b}))
+    b.onclick=()=>{set('platforms',p.platforms.includes(x)?p.platforms.filter(y=>y!==x):[...p.platforms,x]);b.setAttribute('aria-pressed',p.platforms.includes(x));w.refresh()};return b}))
   const use=el('button',{textContent:'Include this post'});use.setAttribute('aria-pressed',p.include!==false)
-  const box=el('div',{},el('h2',{textContent:title}),el('label',{htmlFor:'t'+i,textContent:'Post text'}),text,el('label',{htmlFor:'w'+i,textContent:'Date and time ('+s.timezone+')'}),when,el('label',{textContent:'Post to'}),chips,el('p',{},use))
+  const box=el('div',{},el('h2',{textContent:title}),...w.nodes,el('label',{htmlFor:'w'+i,textContent:'Date and time ('+s.timezone+')'}),when,el('label',{textContent:'Post to'}),chips,el('p',{},use))
   return {box,use,when}
 }
 const done=new Set()
@@ -131,4 +178,6 @@ count()
 const save=ok=>{const a=el('a',{href:URL.createObjectURL(new Blob([JSON.stringify({...s,approved:ok},null,2)],{type:'application/json'})),download:'schedule.json'});a.click()}
 $('#draft').onclick=()=>save(false)
 $('#approve').onclick=()=>{if(confirm('Approve these posts? After this, the send command can schedule them to publish.'))save(true)}
+/* A quick preview (run.py --preview) shows the banner at the top. Its words and dates can be saved, but it can never be approved. */
+if(s.preview){$('#preview').hidden=false;$('#approve').hidden=true;$('#draft').textContent='Save my changes'}
 </script>

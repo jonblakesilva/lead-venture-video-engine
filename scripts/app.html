@@ -95,9 +95,22 @@ ul.plan{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:15px}
 ul.plan li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:8px 12px;border:1px solid #e3e6ec;border-radius:10px}
 ul.plan b{min-width:96px}
 ul.plan .skip{color:#7f1d1d}
+textarea{width:100%;min-height:120px;padding:10px 12px;border:1px solid #b9c0cf;border-radius:10px;background:#fff;resize:vertical}
+input[type=color]{width:72px;height:48px;padding:4px;border:1px solid #b9c0cf;border-radius:10px;background:#fff;cursor:pointer}
+.fields2{display:grid;grid-template-columns:1fr 1fr;gap:16px 18px}
+.brands{display:grid;gap:12px;margin-top:14px}
+.brandrow{display:grid;grid-template-columns:48px 1fr;gap:10px 14px;align-items:center;border:1px solid #e3e6ec;border-radius:14px;padding:14px 16px}
+.brandrow.on{border-color:#0F1E4A;box-shadow:inset 4px 0 0 #0F1E4A}
+.swatch{width:48px;height:48px;border-radius:12px;border:1px solid #b9c0cf;background:#13151D center/70% no-repeat;display:grid;place-items:end}
+.swatch i{display:block;width:100%;height:10px;border-radius:0 0 11px 11px}
+.brandrow .who{min-width:0}
+.brandrow .who .row{gap:6px 8px}
+.brandrow .who small{display:block;color:#4a5674;font-size:14px;overflow-wrap:anywhere}
+.brandrow .acts{grid-column:1/-1}
+.picker{margin-top:14px;max-width:420px}
 [hidden]{display:none!important}
 footer{width:min(100% - 28px,860px);margin:0 auto 40px;color:#4a5674;font-size:15px}
-@media(max-width:640px){ol.steps li{flex-wrap:wrap}ol.steps li small{flex-basis:100%;margin-left:26px;text-align:left}.grid,.where,.ticks,.connect .fields{grid-template-columns:1fr}.connect .btn{flex:1 1 100%}section{padding:18px}.main{width:100%}.run .btn{flex:1 1 100%}}
+@media(max-width:640px){ol.steps li{flex-wrap:wrap}ol.steps li small{flex-basis:100%;margin-left:26px;text-align:left}.grid,.where,.ticks,.connect .fields,.fields2{grid-template-columns:1fr}.brandrow .btn,#brandform .btn,#yt .btn{flex:1 1 100%}.connect .btn{flex:1 1 100%}section{padding:18px}.main{width:100%}.run .btn{flex:1 1 100%}}
 </style>
 <header><div><h1>Video to posts</h1><p id="brandline">Runs on this computer only</p></div></header>
 <main>
@@ -182,6 +195,10 @@ footer{width:min(100% - 28px,860px);margin:0 auto 40px;color:#4a5674;font-size:1
         <option value="UTC">UTC</option>
       </select>
     </div>
+    <div class="wide">
+      <label class="tick" style="font-weight:600"><input type="checkbox" id="quick" checked> Quick preview first (a few minutes, lower quality)</label>
+      <span class="hint">See the clips and the words fast. When they look right, press Make the final version on the run. A preview cannot be sent.</span>
+    </div>
     <fieldset class="wide also">
       <legend>Also make</legend>
       <label class="tick"><input type="checkbox" id="mk-feed"> 4:5 for the feed</label>
@@ -198,8 +215,8 @@ footer{width:min(100% - 28px,860px);margin:0 auto 40px;color:#4a5674;font-size:1
     </fieldset>
     <div class="wide">
       <label for="brand">Brand</label>
-      <select id="brand" disabled></select>
-      <span class="hint" id="brandhint">Every run uses the brand that is active on this computer. It cannot be changed here.</span>
+      <select id="brand"></select>
+      <span class="hint" id="brandhint">The posts are made in this brand's look and go to this brand's accounts. A run keeps its brand for good. Add or change brands under <a href="#brands">Brands</a>.</span>
     </div>
     <div class="wide">
       <button class="main" id="go" disabled>Make my posts</button>
@@ -222,9 +239,63 @@ footer{width:min(100% - 28px,860px);margin:0 auto 40px;color:#4a5674;font-size:1
   <p id="noruns" class="soft">No runs yet. Add a video above to make your first one.</p>
 </section>
 
+<section aria-labelledby="h-brands" id="brands">
+  <h2 id="h-brands">Brands</h2>
+  <p class="soft">One brand for each business you make posts for. Each brand has its own look, its own accounts and its own results, so one client's posts never go out as another's.</p>
+  <p class="note" id="brandlock" hidden>A video is being made right now. Brands can be changed again when it is done.</p>
+  <div class="brands" id="brandlist"></div>
+  <p class="row" style="margin-top:16px"><button class="btn dark" id="brandadd">Add a brand</button> <span class="soft" id="brandmsg" role="status"></span></p>
+  <form id="brandform" class="box" novalidate hidden style="margin-top:14px">
+    <h3 id="brandformtitle">Add a brand</h3>
+    <div class="fields2">
+      <div>
+        <label for="bname">Business name</label>
+        <input type="text" id="bname" maxlength="80" autocomplete="off">
+        <span class="hint">Shown on cards and videos.</span>
+      </div>
+      <div>
+        <label for="baccent">Main color</label>
+        <input type="color" id="baccent" value="#38BDF8">
+        <span class="hint">Used for highlights. Videos have a dark background, so pick a bright color.</span>
+      </div>
+      <div>
+        <label for="blogo">Logo</label>
+        <input type="file" id="blogo" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp">
+        <span class="hint" id="blogohint">PNG, JPG or WebP, up to 5 MB. Leave empty for no logo.</span>
+      </div>
+      <div>
+        <label for="bhandle">Handle</label>
+        <input type="text" id="bhandle" maxlength="80" autocomplete="off" spellcheck="false" placeholder="@yourname">
+        <span class="hint">Shown on the follow button.</span>
+      </div>
+      <div>
+        <label for="burl">Website</label>
+        <input type="text" id="burl" maxlength="120" autocomplete="off" spellcheck="false" placeholder="yourbusiness.com">
+      </div>
+      <div>
+        <label for="bcta">Last carousel page</label>
+        <input type="text" id="bcta" maxlength="120" autocomplete="off" placeholder="Follow for more.">
+        <span class="hint">The line that asks people to follow.</span>
+      </div>
+      <div style="grid-column:1/-1">
+        <label for="bwords">Words the captions get wrong</label>
+        <textarea id="bwords" spellcheck="false" placeholder="Corey Ridge -> Quarry Ridge"></textarea>
+        <span class="hint">One per line: the wrong words, an arrow, then the right words. Names of people, places and products go here.</span>
+      </div>
+    </div>
+    <p class="problem" id="branderr" role="alert" hidden></p>
+    <p class="row"><button class="btn dark" id="brandsave">Save brand</button> <button type="button" class="btn" id="brandcancel">Cancel</button></p>
+  </form>
+</section>
+
 <section aria-labelledby="h-where" id="where">
   <h2 id="h-where">Where posts go</h2>
-  <p class="soft">Connect your social planner once, then pick the account each platform posts to.</p>
+  <p class="soft">Connect your social planner once for each brand, then pick the account each platform posts to.</p>
+  <div class="picker">
+    <label for="wherebrand">Brand</label>
+    <select id="wherebrand"></select>
+    <span class="hint">Everything below is for this brand only. A run is always sent through its own brand.</span>
+  </div>
   <div class="box connect" id="connect">
     <h3 id="h-connect">Connect your social planner</h3>
     <p class="status" id="connstate" role="status"><span class="tag" id="conntag">Checking...</span> <b id="connline"></b></p>
@@ -281,9 +352,33 @@ footer{width:min(100% - 28px,860px);margin:0 auto 40px;color:#4a5674;font-size:1
 
 <section aria-labelledby="h-results">
   <h2 id="h-results">What is working</h2>
-  <p class="soft">Add your numbers under a run (Add results). This shows which looks, styles and times do best. The next run uses the winners.</p>
-  <p><button class="btn" id="report">Show my results</button></p>
+  <p class="soft">Add your numbers under a run (Add results), or get your YouTube numbers below. This shows which looks, styles and times do best. The next run for the same brand uses the winners.</p>
+  <div class="picker">
+    <label for="resbrand">Brand</label>
+    <select id="resbrand"></select>
+    <span class="hint">Results are kept apart for each brand.</span>
+  </div>
+  <p style="margin-top:14px"><button class="btn" id="report">Show my results</button></p>
   <pre id="reportout" role="status"></pre>
+  <div class="box" id="yt" style="margin-top:16px">
+    <h3>Get my YouTube numbers</h3>
+    <p class="soft" style="margin:0">Reads the public views, likes and comments of your recent videos and matches them to the posts made here. No export file needed. How long people watched is not public, so keep adding that with the export file under a run.</p>
+    <div class="fields2">
+      <div>
+        <label for="ytchannel">Your channel</label>
+        <input type="text" id="ytchannel" maxlength="120" autocomplete="off" spellcheck="false" placeholder="@yourname">
+        <span class="hint">Your handle, or the channel ID that starts with UC. Remembered for this brand.</span>
+      </div>
+      <div id="ytkeybox">
+        <label for="ytkey">YouTube key</label>
+        <span id="ytkeyslot"></span>
+        <span class="hint">A YouTube Data API key. docs/CONNECT.md in the project folder says how to make one. It is kept on this computer only and never shown again.</span>
+      </div>
+    </div>
+    <p class="soft" id="ytkept" style="margin:0" hidden></p>
+    <p class="row"><button class="btn dark" id="ytgo">Get my YouTube numbers</button> <button class="btn" id="ytforget" hidden>Remove the key</button> <span class="soft" id="ytmsg" role="status"></span></p>
+    <pre id="ytout" role="status"></pre>
+  </div>
 </section>
 
 <section aria-labelledby="h-lib" id="lib" hidden>
@@ -317,10 +412,18 @@ const ready=()=>{$('#go').disabled=!chosen||uploading}
 const extras=()=>({shapes:['feed','square','wide'].filter(x=>$('#mk-'+x).checked),variations:$('#mk-three').checked?3:1,overlays:$('#overlays').value})
 const timeNote=()=>{
   const x=extras(), more=(x.shapes.includes('feed')||x.shapes.includes('square')?1:0)+(x.shapes.includes('wide')?1:0), n=x.variations+more
+  if($('#quick').checked){$('#timenote').textContent='Quick preview: each short is drawn once at half size, about 3 times faster than the final. '+(n>1?'The other styles and shapes you ticked are made in the final version. ':'')+'The full video and the copies for each platform are made in the final version too.';return}
   $('#timenote').textContent=n===1?'Each short is drawn once: the vertical one. A choice above adds time.'
     :'Each short is drawn '+n+' times instead of once, so the shorts step takes about '+n+' times longer.'+(x.variations===3&&more?' Extra shapes are made only for the style that is scheduled.':'')+(x.variations===3?' One style is scheduled. You pick on the review page.':'')
 }
 for(const id of ['mk-feed','mk-square','mk-wide','mk-three'])$('#'+id).onchange=timeNote
+/* Quick preview stays on unless the video is known to be 90 seconds or shorter. The length is read here in the browser.
+   When it cannot be read, or once the box has been changed by hand, the box is left as it is. */
+let quickTouched=false
+$('#quick').onchange=()=>{quickTouched=true;timeNote()}
+const lengthOf=file=>{try{const v=document.createElement('video');v.preload='metadata';v.onloadedmetadata=()=>{if(!quickTouched&&isFinite(v.duration)){$('#quick').checked=v.duration>90;timeNote()}URL.revokeObjectURL(v.src)};v.src=URL.createObjectURL(file)}catch(e){}}
+$('#file').addEventListener('change',e=>{if(e.target.files[0])lengthOf(e.target.files[0])})
+$('#drop').addEventListener('drop',e=>{if(e.dataTransfer.files[0])lengthOf(e.dataTransfer.files[0])})
 timeNote()
 function upload(file){
   return new Promise((ok,bad)=>{
@@ -359,8 +462,8 @@ $('#addtime').onclick=()=>{const n=$('#times').children.length;if(n>=4)return;co
 $('#form').onsubmit=async e=>{
   e.preventDefault()
   if(!chosen)return
-  const body={file:chosen,name:$('#name').value.trim(),speaker:$('#speaker').value.trim(),shorts:+$('#shorts').value,style:$('#style').value,look:$('#look').value,
-    ...extras(),start:$('#start').value,times:[...$('#times').querySelectorAll('input')].map(i=>i.value).filter(Boolean),timezone:$('#zone').value}
+  const body={file:chosen,name:$('#name').value.trim(),speaker:$('#speaker').value.trim(),shorts:+$('#shorts').value,style:$('#style').value,look:$('#look').value,brand:$('#brand').value,
+    ...extras(),preview:$('#quick').checked,start:$('#start').value,times:[...$('#times').querySelectorAll('input')].map(i=>i.value).filter(Boolean),timezone:$('#zone').value}
   $('#go').disabled=true;$('#gomsg').textContent='Starting...'
   try{
     const d=await post('/api/start',body)
@@ -379,7 +482,7 @@ function drawJobs(jobs){
   const box=$('#jobs');box.replaceChildren()
   for(const j of show){
     const top=el('div',{className:'row'},el('h3',{textContent:j.name}),el('span',{className:'tag'+(j.state==='done'?' ok':j.state==='failed'?' warn':''),textContent:WORD[j.state]}),
-      j.elapsed?el('span',{className:'soft',textContent:clock(j.elapsed)}):'')
+      j.elapsed?el('span',{className:'soft',textContent:clock(j.elapsed)}):'',j.brand_name&&manyBrands()?el('span',{className:'soft',textContent:'Brand: '+j.brand_name}):'')
     const node=el('div',{className:'job'},top)
     if(j.state==='running'||j.state==='done'||j.state==='failed'){
       node.append(el('ol',{className:'steps'},...j.steps.map(s=>{
@@ -422,6 +525,14 @@ function runCard(name){
   const drafts=el('button',{className:'btn',textContent:'Save as drafts'})
   const sched=el('button',{className:'btn',textContent:'Schedule posts'})
   const why=el('p',{className:'soft'})
+  /* A quick preview's main button: the same run again at full quality, with the words and dates saved on the preview. */
+  const final=el('button',{className:'btn dark',textContent:'Make the final version',hidden:true})
+  final.onclick=async()=>{
+    final.disabled=true;out.textContent='Starting the final version...'
+    try{const d=await post('/api/runs/'+name+'/final',{});out.textContent=d.ahead?'Added to the line. It starts when the video before it is done.':'Started. Watch the steps under Working on it.'}
+    catch(e){out.textContent=e.message}
+    await refresh();sync()
+  }
   const word=el('input',{type:'text',autocomplete:'off',spellcheck:false,id:'w-'+name});word.setAttribute('autocapitalize','characters')
   const goSched=el('button',{className:'btn dark',textContent:'Schedule them now',disabled:true}), cancel=el('button',{className:'btn',textContent:'Cancel'})
   const confirmBox=el('div',{className:'box',hidden:true},el('label',{htmlFor:'w-'+name,textContent:'Scheduled posts go out on their own at their set times. Type SCHEDULE to go ahead.'}),word,el('div',{className:'row'},goSched,cancel))
@@ -467,7 +578,7 @@ function runCard(name){
   const path=el('code')
   const node=el('div',{className:'run',id:'run-'+name},
     el('div',{className:'top'},title,tag),meta,
-    el('div',{className:'row'},review,check,drafts,sched),why,confirmBox,sum,list,out,
+    el('div',{className:'row'},review,final,check,drafts,sched),why,confirmBox,sum,list,out,
     el('details',{},el('summary',{textContent:'Add results for this run'}),el('div',{className:'box'},
       el('label',{htmlFor:'p-'+name,textContent:'Where the numbers came from'}),plat,
       el('label',{htmlFor:'r-'+name,textContent:'The export file (CSV) from that platform'}),rfile,el('div',{},rbtn))),
@@ -481,15 +592,17 @@ function runCard(name){
     check.disabled=live||working||r.approved===null
     drafts.disabled=sched.disabled=live||working||r.approved!==true
     why.textContent=working?'This run is still being made.':r.approved===null?'This run has no posting plan yet.':r.approved?'':'Open Review, check every post, then press Approve. After that you can send.'
+    final.hidden=!r.preview;final.disabled=working
+    if(r.preview){check.disabled=true;if(!working)why.textContent='Quick preview. Open Review, check the clips and words, then press Make the final version. A preview cannot be sent.'}
     why.hidden=!why.textContent
   }
   return {node,update(run){
     r=run
-    const parts=[run.date];if(run.approved!==null)parts.push(run.shorts+(run.shorts===1?' short':' shorts'),run.cards+(run.cards===1?' card post':' card posts'),run.posts+(run.posts===1?' post':' posts')+' planned')
+    const parts=[run.date];if(run.brand_name&&manyBrands())parts.unshift(run.brand_name);if(run.approved!==null)parts.push(run.shorts+(run.shorts===1?' short':' shorts'),run.cards+(run.cards===1?' card post':' card posts'),run.posts+(run.posts===1?' post':' posts')+' planned')
     if(run.sent)parts.push(run.sent+' sent to your social planner')
     meta.textContent=parts.join(' · ')
     const [text,cls]=run.state==='running'?['Working now','']:run.state==='queued'?['Waiting in line','']:run.approved===true?['Approved','ok']:run.approved===false?['Not approved yet','']:run.state==='failed'?['Stopped with a problem','warn']:['Not finished','']
-    tag.textContent=text;tag.className='tag '+cls
+    tag.textContent=run.preview&&run.approved===false&&run.state!=='running'&&run.state!=='queued'?'Quick preview':text;tag.className='tag '+cls
     path.textContent=run.full_path||run.path
     if(!plat.children.length)for(const p of state.platforms)plat.append(el('option',{value:p,textContent:pretty(p)}))
     sync()
@@ -556,14 +669,14 @@ let finding=false
 $('#find').onclick=async()=>{
   const b=$('#find');finding=true;b.disabled=true;$('#findmsg').textContent='Looking up your accounts...'
   try{
-    const d=await post('/api/accounts/find')
-    Object.assign(state.planner,d)
+    const d=await post('/api/accounts/find'+bq())
+    Object.assign(planner,d)
     const keep=Object.fromEntries([...document.querySelectorAll('#wherelist select')].map(s=>[s.dataset.platform,s.value])), dirty=whereDirty
-    drawWhere(state.planner,true)
+    drawWhere(planner,true)
     if(dirty){for(const s of document.querySelectorAll('#wherelist select'))if(keep[s.dataset.platform]!==undefined&&[...s.options].some(o=>o.value===keep[s.dataset.platform])){s.value=keep[s.dataset.platform];s.onchange()}}
     $('#findmsg').textContent=d.found.length?'Found '+d.found.length+(d.found.length===1?' connected account.':' connected accounts.')+' Pick one for each platform, then save.':'No connected accounts were found. Connect them in your social planner first, then try again.'
   }catch(e){$('#findmsg').textContent=e.message}
-  finding=false;b.disabled=!state.planner.connection.connected
+  finding=false;b.disabled=!planner.connection.connected
 }
 
 /* ---- connect your social planner. The key goes to this computer only and never comes back to the page. */
@@ -571,7 +684,7 @@ const STORED={keychain:'stored in your system keychain',file:'stored in a privat
 let connSig='', connBusy=false
 const connSay=text=>{const m=$('#connmsg');m.textContent=text||'';m.hidden=!text}
 function drawConnect(c,force){
-  const sig=JSON.stringify([c,state.planner.missing])
+  const sig=JSON.stringify([c,planner.missing,whereBrand])
   if(!force&&sig===connSig)return
   connSig=sig
   const env=c.mode==='environment', on=c.mode==='saved'
@@ -581,7 +694,7 @@ function drawConnect(c,force){
     line.textContent=['Connected to '+(c.name||'your location'),c.ending?'key ending '+c.ending:'',STORED[c.stored]||''].filter(Boolean).join(' \u00b7 ')
     detail.textContent=['Location ID: '+c.location,c.user?'Posts go out as: '+(c.user_name||c.user):''].filter(Boolean).join(' \u00b7 ')
   }else if(env){
-    const miss=state.planner.missing, ok=!miss.length
+    const miss=planner.missing, ok=!miss.length
     tag.textContent=ok?'Connected':'Not finished';tag.className='tag'+(ok?' ok':'')
     line.textContent=[ok?'Connected':'Still missing: '+miss.join(', '),c.ending?'key ending '+c.ending:'',STORED.environment].filter(Boolean).join(' \u00b7 ')
     detail.textContent=(c.location?'Location ID: '+c.location+'. ':'')+'These are set in the environment the app was started in ('+c.in_environment.join(', ')+'), so they cannot be changed here. To use this card instead, remove them there and start the app again.'
@@ -605,7 +718,7 @@ async function connStep(path,body,button,working){
   if(connBusy)return null
   connBusy=true;button.disabled=true;connSay('');const was=button.textContent;button.textContent=working
   let d=null
-  try{d=await post(path,body);state.planner.connection=d.connection;drawConnect(d.connection,true);if(d.users_problem)connSay(d.users_problem)}
+  try{d=await post(path+bq(),body);planner.connection=d.connection;drawConnect(d.connection,true);if(d.users_problem)connSay(d.users_problem)}
   catch(e){connSay(e.message)}
   connBusy=false;button.disabled=false;button.textContent=was
   return d
@@ -633,12 +746,102 @@ $('#cdisc').onclick=async()=>{
 $('#savewhere').onclick=async()=>{
   const b=$('#savewhere');b.disabled=true;$('#savemsg').textContent='Saving...'
   try{
-    const d=await post('/api/accounts',{accounts:Object.fromEntries([...document.querySelectorAll('#wherelist select')].map(s=>[s.dataset.platform,s.value]))})
-    Object.assign(state.planner,d);whereDirty=false;drawWhere(state.planner,true)
+    const d=await post('/api/accounts'+bq(),{accounts:Object.fromEntries([...document.querySelectorAll('#wherelist select')].map(s=>[s.dataset.platform,s.value]))})
+    Object.assign(planner,d);whereDirty=false;drawWhere(planner,true)
     $('#savemsg').textContent=d.saved?'Saved. Posts go to '+d.saved+(d.saved===1?' platform.':' platforms.'):'Saved. No platform is chosen, so every post would be skipped.'
     refresh()
   }catch(e){$('#savemsg').textContent=e.message}
   b.disabled=false
+}
+
+/* ---- brands: one for each business. The brand picked for a run stays with that run. */
+let whereBrand='', planner=null, editing=null, brandSig=''
+const manyBrands=()=>!!state&&state.brands.list.length>1
+const bq=()=>whereBrand&&state&&whereBrand!==state.brands.active?'?brand='+encodeURIComponent(whereBrand):''
+const brandSay=text=>{const m=$('#branderr');m.textContent=text||'';m.hidden=!text}
+function fillBrands(sel,list,active){
+  const keep=sel.dataset.picked&&list.some(b=>b.id===sel.value)?sel.value:active, sig=JSON.stringify(list.map(b=>[b.id,b.label,b.active]))
+  if(sel.dataset.sig!==sig){sel.dataset.sig=sig;sel.replaceChildren(...list.map(b=>el('option',{value:b.id,textContent:b.label+(b.active?' (active)':'')})))}  /* an open list is not rebuilt under the pointer */
+  if(sel.value!==keep)sel.value=keep
+}
+for(const id of ['brand','wherebrand','resbrand'])$('#'+id).addEventListener('change',e=>{e.target.dataset.picked='1'})
+$('#wherebrand').onchange=()=>{whereSig='';connSig='';whereDirty=false;connSay('');$('#findmsg').textContent='';$('#savemsg').textContent='';refresh()}
+$('#resbrand').onchange=()=>{$('#reportout').textContent='';$('#ytout').textContent='';$('#ytmsg').textContent='';$('#ytchannel').dataset.typed='';drawYoutube()}
+function drawBrands(b){
+  for(const id of ['brand','wherebrand','resbrand'])fillBrands($('#'+id),b.list,b.active)
+  $('#brandlock').hidden=!b.locked
+  const sig=JSON.stringify(b)
+  if(sig===brandSig)return
+  brandSig=sig
+  const box=$('#brandlist');box.replaceChildren()
+  for(const x of b.list){
+    const sw=el('div',{className:'swatch'},el('i'));sw.querySelector('i').style.background=/^#[0-9a-f]{6}$/i.test(x.accent)?x.accent:'#b9c0cf'
+    if(x.logo)sw.style.backgroundImage='url("/public/'+encodeURI(x.logo)+'")'
+    const tags=el('div',{className:'row'},el('h3',{textContent:x.label}),x.active?el('span',{className:'tag ok',textContent:'Active'}):'',
+      el('span',{className:'tag',textContent:x.connected?'Connected':'Not connected'}),el('span',{className:'tag',textContent:x.accounts?x.accounts+(x.accounts===1?' account':' accounts'):'No accounts chosen'}))
+    const who=el('div',{className:'who'},tags,el('small',{textContent:[x.handle,x.url].filter(Boolean).join(' \u00b7 ')||'No handle or website yet'}))
+    const use=el('button',{className:'btn',textContent:'Make active',hidden:x.active,disabled:b.locked}), change=el('button',{className:'btn',textContent:'Change',disabled:b.locked&&x.active})
+    const send=el('button',{className:'btn',textContent:'Its connection and accounts'})
+    use.onclick=async()=>{use.disabled=true;$('#brandmsg').textContent='';try{await post('/api/brands/'+x.id+'/activate');$('#brandmsg').textContent=x.name+' is now the active brand. New runs start in it unless you pick another.'}catch(e){$('#brandmsg').textContent=e.message}refresh()}
+    change.onclick=()=>openBrand(x)
+    send.onclick=()=>{const s=$('#wherebrand');s.value=x.id;s.dataset.picked='1';s.onchange();$('#where').scrollIntoView({behavior:'smooth',block:'start'})}
+    const row=el('div',{className:'brandrow'+(x.active?' on':'')},sw,who,el('div',{className:'row acts'},use,change,send))
+    box.append(row)
+  }
+}
+function openBrand(x){
+  editing=x?x.id:null;brandSay('')
+  $('#brandformtitle').textContent=x?'Change '+x.name:'Add a brand'
+  $('#bname').value=x?x.name:'';$('#baccent').value=x&&/^#[0-9a-f]{6}$/i.test(x.accent)?x.accent:'#38BDF8';$('#bhandle').value=x?x.handle:'';$('#burl').value=x?x.url:''
+  $('#bcta').value=x?x.cta_slide:'';$('#bwords').value=x?x.words:'';$('#blogo').value=''
+  $('#blogohint').textContent='PNG, JPG or WebP, up to 5 MB. '+(x&&x.logo?'Leave empty to keep the logo it has.':'Leave empty for no logo.')
+  $('#brandform').hidden=false;$('#brandadd').hidden=true;$('#bname').focus()
+}
+const closeBrand=()=>{$('#brandform').hidden=true;$('#brandadd').hidden=false;editing=null}
+$('#brandadd').onclick=()=>openBrand(null)
+$('#brandcancel').onclick=closeBrand
+$('#brandform').onsubmit=async e=>{
+  e.preventDefault()
+  const name=$('#bname').value.trim(), logo=$('#blogo').files[0]
+  if(!name){brandSay('Give the brand a name.');$('#bname').focus();return}
+  if(logo&&logo.size>5*1024*1024){brandSay('The logo must be under 5 MB.');return}
+  const b=$('#brandsave');b.disabled=true;brandSay('')
+  try{
+    const body={name,accent:$('#baccent').value,handle:$('#bhandle').value.trim(),url:$('#burl').value.trim(),cta_slide:$('#bcta').value.trim(),words:$('#bwords').value}
+    const d=await post(editing?'/api/brands/'+editing:'/api/brands',body)
+    let note=editing?'Saved.':name+' was added. Next: connect it and pick its accounts under Where posts go.'
+    if(logo){try{await api('/api/brands/'+d.brand+'/logo',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-File-Name':encodeURIComponent(logo.name)},body:logo})}catch(err){note='The brand was saved, but the logo was not: '+err.message}}
+    $('#brandmsg').textContent=note;closeBrand()
+  }catch(err){brandSay(err.message)}
+  b.disabled=false;brandSig='';refresh()
+}
+
+/* ---- YouTube numbers, without an export file. The key goes to this computer only and never comes back to the page. */
+{const k=el('input',{type:'password',id:'ytkey',autocomplete:'off',spellcheck:false,maxLength:200});k.setAttribute('autocapitalize','off');$('#ytkeyslot').replaceWith(k)}  /* a hidden-as-you-type field, like the planner key */
+function drawYoutube(){
+  const y=state.youtube, brand=$('#resbrand').value, ch=$('#ytchannel')
+  if(!ch.dataset.typed&&document.activeElement!==ch)ch.value=y.channels[brand]||''
+  $('#ytkeybox').hidden=y.key
+  $('#ytkept').hidden=!y.key;$('#ytkept').textContent=y.key?'Your YouTube key is '+(STORED[y.stored]||'saved on this computer')+'.':''
+  $('#ytforget').hidden=!y.key||y.stored==='environment'
+}
+$('#ytchannel').oninput=e=>{e.target.dataset.typed='1'}
+$('#ytgo').onclick=async()=>{
+  const b=$('#ytgo'), o=$('#ytout'), msg=$('#ytmsg'), channel=$('#ytchannel').value.trim(), key=$('#ytkey').value.trim()
+  if(!channel){msg.textContent='Type your channel handle first, like @yourname.';$('#ytchannel').focus();return}
+  if(!state.youtube.key&&!key){msg.textContent='Paste your YouTube key first.';$('#ytkey').focus();return}
+  b.disabled=true;msg.textContent='Reading your videos...';o.textContent=''
+  try{
+    const d=await post('/api/results/youtube',{brand:$('#resbrand').value,channel,key})
+    state.youtube=d.youtube;$('#ytkey').value='';drawYoutube()
+    msg.textContent=d.ok?(d.matched?d.matched+(d.matched===1?' post':' posts')+' matched and got fresh numbers.':'No posts matched yet.'):'It did not work.'
+    o.textContent=d.lines.join('\n')
+  }catch(e){msg.textContent=e.message}
+  b.disabled=false
+}
+$('#ytforget').onclick=async()=>{
+  if(!confirm('Remove the YouTube key from this computer? Numbers already added are kept.'))return
+  try{const d=await post('/api/results/youtube/forget');state.youtube=d.youtube;drawYoutube();$('#ytmsg').textContent='The key was removed.'}catch(e){$('#ytmsg').textContent=e.message}
 }
 
 /* ---- keep the page fresh */
@@ -653,9 +856,11 @@ async function refresh(){
       const d=new Date();$('#start').min=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')
     }
     $('#brandline').textContent='Brand: '+state.brand.name+' · Runs on this computer only'
-    const b=$('#brand');b.replaceChildren(el('option',{textContent:state.brand.name+' (active)'}))
-    const others=state.brand.profiles.filter(p=>!p.active)
-    $('#brandhint').textContent='Every run uses the brand that is active on this computer. It cannot be changed here.'+(others.length?' Other saved brands: '+others.map(p=>p.name).join(', ')+'.':'')
+    drawBrands(state.brands)
+    whereBrand=$('#wherebrand').value
+    if(!whereBrand||whereBrand===state.brands.active)planner=state.planner
+    else{try{planner=await api('/api/planner?brand='+encodeURIComponent(whereBrand))}catch(e){planner=state.planner;$('#wherebrand').value=whereBrand=state.brands.active}}
+    drawYoutube()
     const pick=$('#pick'),keep=pick.value
     pick.replaceChildren(el('option',{value:'',textContent:'Choose a video'}),...state.uploads.map(u=>el('option',{value:u.file,textContent:u.file+' ('+u.mb+' MB)'})))
     pick.value=state.uploads.some(u=>u.file===keep)?keep:'';$('#earlier').hidden=!state.uploads.length
@@ -663,7 +868,7 @@ async function refresh(){
     note.hidden=!gap
     if(gap){note.replaceChildren('Sending is not set up on this computer yet. '+gap+' You can still make and review posts.');if(state.planner.connection.mode!=='environment')note.append(' ',el('a',{href:'#connect',textContent:'Go to Connect your social planner.'}))}
     $('#lib').hidden=!state.library
-    drawChecklist(state);if(!connBusy)drawConnect(state.planner.connection);drawWhere(state.planner)
+    drawChecklist(state);if(!connBusy)drawConnect(planner.connection);drawWhere(planner)
     drawJobs(state.jobs);drawRuns(state.runs)
     if(first&&location.hash){const t=document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView()}
     first=false
@@ -671,7 +876,7 @@ async function refresh(){
   const busy=state&&state.jobs.some(j=>j.state==='queued'||j.state==='running')
   timer=setTimeout(refresh,busy?2000:8000)
 }
-$('#report').onclick=async()=>{const o=$('#reportout');o.textContent='Reading your results...';try{const d=await post('/api/report');o.textContent=d.lines.join('\n')||'No results yet.'}catch(e){o.textContent=e.message}}
+$('#report').onclick=async()=>{const o=$('#reportout');o.textContent='Reading your results...';try{const d=await post('/api/report?brand='+encodeURIComponent($('#resbrand').value));o.textContent=d.lines.join('\n')||'No results yet.'}catch(e){o.textContent=e.message}}
 $('#library').onclick=async()=>{$('#libmsg').textContent='Building the page...';try{const d=await post('/api/library');$('#libmsg').textContent='';location.href=d.url}catch(e){$('#libmsg').textContent=e.message}}
 refresh()
 </script>

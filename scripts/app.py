@@ -19,7 +19,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import connection, social_drafts  # noqa: E402
+import connection, social_drafts, white_label  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = Path(__file__).resolve().parent
@@ -28,6 +28,9 @@ VIDEO = ('.mp4', '.mov', '.m4v', '.webm')
 MAX_VIDEO = 4 * 1024 ** 3
 MAX_JSON = 2_000_000
 MAX_CSV = 20_000_000
+MAX_LOGO = white_label.MAX_LOGO
+YOUTUBE_KEY = re.compile(r'[A-Za-z0-9_-]{20,200}')
+YOUTUBE_CHANNEL = re.compile(r'[A-Za-z0-9@._:/-]{3,120}')
 RUN = re.compile(r'[a-z0-9_][a-z0-9_-]{0,79}')
 CLOCK = re.compile(r'([01]\d|2[0-3]):[0-5]\d')
 WHEN = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?')
@@ -179,16 +182,17 @@ class Workspace:
         py = sys.executable
         # Each tool is an argument list. Tests swap in harmless commands.
         self.tools = {'run': [py, str(SCRIPTS / 'run.py')], 'send': [py, str(SCRIPTS / 'social_drafts.py')],
-                      'learn': [py, str(SCRIPTS / 'learn.py')], 'assets': [py, str(SCRIPTS / 'assets.py')], **(tools or {})}
+                      'learn': [py, str(SCRIPTS / 'learn.py')], 'assets': [py, str(SCRIPTS / 'assets.py')],
+                      'youtube': [py, str(SCRIPTS / 'results_youtube.py')], **(tools or {})}
         self.token = secrets.token_urlsafe(24)
         self.lock = threading.Lock()
         self.jobs, self.tasks, self.pending = [], {}, queue.Queue()
         self.sending, self.senders = False, []
         self.accounts_file = self.root / 'social.accounts.json'  # the file social_drafts.py reads
         self.found_file = self.out / 'accounts-found.json'  # the last list of connected accounts, so names show without asking again
-        self.found = None
+        self.found = {}  # per brand: the last list of that brand's connected accounts
         self.planner = social_drafts  # check_connection and team_users: the only calls the app makes itself
-        self.users, self.connecting, self.trying, self._conn = [], False, '', None
+        self.users, self.users_for, self.connecting, self.trying, self._conn = [], '', False, '', {}
         self.worker = threading.Thread(target=self._work, daemon=True)
         self.worker.start()
 
@@ -208,34 +212,116 @@ class Workspace:
                 profiles.append({'file': f.name, 'name': p['name'][:80], 'active': bool(active) and p.get('id') == active.get('id')})
         return {'name': str(active.get('name') or 'No brand set')[:80], 'profiles': profiles}
 
-    # ---- the connection to the planner
-    def conn(self):
-        """The three values and where each comes from. Read again only when the saved file changes."""
+    # ---- brands: each client is its own brand, with its own look, accounts, connection and results
+    def brand_id(self, asked=None):
+        """A brand id that exists on this computer. Empty means the active brand."""
+        asked = str(asked or '').strip()
+        if not asked:
+            return white_label.active_id(self.root)
+        if not white_label.BRAND_ID.fullmatch(asked) or not any(b['id'] == asked for b in white_label.brands(self.root)):
+            raise Refuse(404, 'That brand is not on this computer. Reload the page and choose again.')
+        return asked
+
+    def brand_name(self, brand):
+        return white_label.name_of(brand, self.root)[:80]
+
+    def making(self):
+        """The run being made or waiting in line, if any. While there is one, the active brand must not change under it."""
+        with self.lock:
+            return next((j for j in self.jobs if j['state'] in ('queued', 'running')), None)
+
+    def brands_view(self):
+        found = white_label.brands(self.root)
+        twins = {b['name'] for b in found if sum(o['name'] == b['name'] for o in found) > 1}
+        out = []
+        for b in found:
+            conn = self.conn(b['id'])
+            out.append({**{k: b[k] for k in ('id', 'name', 'accent', 'logo', 'handle', 'url', 'cta_slide', 'active')}, 'label': b['name'] + (f' ({b["id"]})' if b['name'] in twins else ''),
+                        'words': '\n'.join(f'{k} -> {v}' for k, v in b['vocabulary'].items()), 'connected': bool(conn['token'] and conn['location']), 'accounts': len(self.chosen(b['id']))})
+        return {'active': white_label.active_id(self.root), 'list': out, 'locked': bool(self.making())}
+
+    def unlocked(self, brand):
+        """A brand's look can change only when nothing is being made in it."""
+        job = self.making()
+        if job and (brand is None or brand == white_label.active_id(self.root) or brand == job.get('brand')):
+            raise Refuse(409, f'"{job["name"]}" is being made right now. Wait until it is done, then try again. Nothing was changed.')
+
+    def save_brand(self, data, brand=None):
+        if not isinstance(data, dict):
+            raise Refuse(400, 'Bad request.')
+        fields = {k: data[k] for k in ('name', 'accent', 'handle', 'url', 'cta_slide') if isinstance(data.get(k), str)}
+        if isinstance(data.get('words'), str):
+            fields['vocabulary'] = data['words']
+        if brand is not None:
+            brand = self.brand_id(brand)
+            self.unlocked(brand)
+        try:
+            saved = white_label.save_brand(fields, self.root, brand)
+        except ValueError as e:
+            raise Refuse(400, self.brand_words(str(e)) + ' Nothing was saved.')
+        except OSError as e:
+            raise Refuse(500, f'The brand could not be saved: {e}')
+        return {'brand': saved, 'brands': self.brands_view()}
+
+    @staticmethod
+    def brand_words(message):
+        """white_label's messages, in the page's words."""
+        message = message.replace('name is required', 'Give the brand a name.').replace('accent must be a hex color like #1a2b3c', 'Pick the main color.')
+        message = re.sub(r'accent on background is ([\d.]+):1; needs 3:1', 'That color is too dark to show on the dark background the videos use. Pick a brighter one.', message)
+        return message.rstrip('.') + '.'
+
+    def brand_logo(self, brand, name, body):
+        brand = self.brand_id(brand)
+        self.unlocked(brand)
+        try:
+            rel = white_label.save_logo(brand, name, body, self.root)
+        except ValueError as e:
+            raise Refuse(400, str(e) + ' Nothing was saved.')
+        except OSError as e:
+            raise Refuse(500, f'The logo could not be saved: {e}')
+        return {'logo': rel, 'brands': self.brands_view()}
+
+    def activate_brand(self, brand):
+        brand = self.brand_id(brand)
+        self.unlocked(None)
+        try:
+            white_label.switch(brand, self.root)
+        except (ValueError, OSError) as e:
+            raise Refuse(500, f'The brand could not be made active: {e}')
+        return {'brands': self.brands_view(), 'brand': self.brand()}
+
+    # ---- the connection to the planner. Each brand has its own. Values set in the environment apply to every brand.
+    def conn(self, brand=None):
+        """The three values for one brand (default: the active one) and where each comes from. Read again only when the saved file changes."""
+        brand = white_label.active_id(self.root) if brand is None else brand
+        first = white_label.owner(self.root)
         try:
             stamp = connection.config_file().stat().st_mtime_ns
         except OSError:
             stamp = None
-        if self._conn is None or self._conn[0] != stamp:
-            self._conn = (stamp, connection.load(self.environ))
-        return self._conn[1]
+        kept = self._conn.get(brand)
+        if kept is None or kept[0] != (stamp, first):
+            kept = self._conn[brand] = ((stamp, first), connection.load(self.environ, brand, first))
+        return kept[1]
 
-    def missing_env(self):
-        found = self.conn()
+    def missing_env(self, brand=None):
+        found = self.conn(brand)
         return [name for key, name in connection.NAMES.items() if not found[key]]
 
     def from_environment(self):
         """True when any of the three is set in the environment: then the environment is in charge and the page only reports."""
         return 'environment' in self.conn()['source'].values()
 
-    def connection_view(self):
-        """What the page may know about the connection. Never the key: only its last 4 characters."""
-        found = self.conn()
+    def connection_view(self, brand=None):
+        """What the page may know about one brand's connection. Never the key: only its last 4 characters."""
+        brand = white_label.active_id(self.root) if brand is None else brand
+        found = self.conn(brand)
         mode = 'environment' if self.from_environment() else 'saved' if found['token'] and found['location'] else 'none'
         view = {'mode': mode, 'connected': bool(found['token'] and found['location']), 'name': found['name'][:120] if mode == 'saved' else '',
                 'ending': connection.masked(found['token']), 'stored': found['source']['token'], 'location': found['location'][:64],
                 'user': found['user'][:64], 'user_name': found['user_name'][:120] if found['source']['user'] == 'file' else '',
                 'in_environment': [name for key, name in connection.NAMES.items() if found['source'][key] == 'environment'],
-                'needs_user': mode == 'saved' and not found['user'], 'users': self.users if mode == 'saved' and not found['user'] else []}
+                'needs_user': mode == 'saved' and not found['user'], 'users': self.users if mode == 'saved' and not found['user'] and self.users_for == brand else []}
         return view
 
     def editable(self):
@@ -252,17 +338,20 @@ class Workspace:
             return [], 'Your team could not be listed. Try again in a minute.'
         return [{'id': u['id'], 'name': re.sub(r'[\x00-\x1f\x7f]', ' ', str(u.get('name') or '')).strip()[:120] or 'No name', 'email': re.sub(r'[\x00-\x1f\x7f]', ' ', str(u.get('email') or ''))[:200]} for u in users], ''
 
-    def settle_user(self, location, token):
+    def settle_user(self, location, token, brand=None):
         """After the key is saved: pick the only team member, or hand the page the list to choose from."""
+        brand = white_label.active_id(self.root) if brand is None else brand
         self.users, problem = self.list_users(location, token)
+        self.users_for = brand
         if len(self.users) == 1:
-            connection.save(user=self.users[0]['id'], user_name=self.users[0]['name'])
+            connection.save(user=self.users[0]['id'], user_name=self.users[0]['name'], brand=brand, owner=white_label.owner(self.root))
             self.users = []
-        self._conn = None
+        self._conn = {}
         return problem
 
-    def connect(self, data):
+    def connect(self, data, brand=None):
         self.editable()
+        brand = self.brand_id(brand)
         if not isinstance(data, dict) or not isinstance(data.get('token'), str) or not isinstance(data.get('location'), str):
             raise Refuse(400, 'Bad request.')
         token, location = data['token'].strip(), data['location'].strip()
@@ -285,63 +374,66 @@ class Workspace:
                 raise Refuse(502, 'The key could not be checked. Try again in a minute. Nothing was saved.')
             name = re.sub(r'[\x00-\x1f\x7f]', ' ', str(name or '')).strip()[:120]
             try:
-                connection.save(token=token, location=location, user='', name=name, user_name='')
+                connection.save(token=token, location=location, user='', name=name, user_name='', brand=brand, owner=white_label.owner(self.root))  # this brand's own connection
             except (OSError, RuntimeError) as e:
                 raise Refuse(500, self.plain(f'The key works, but it could not be saved on this computer: {e}', token))
-            problem = self.settle_user(location, token)
+            problem = self.settle_user(location, token, brand)
         finally:
             with self.lock:
                 self.connecting, self.trying = False, ''
-        return {'connection': self.connection_view(), 'users_problem': problem}
+        return {'connection': self.connection_view(brand), 'users_problem': problem}
 
-    def load_users(self):
+    def load_users(self, brand=None):
         """List the team again, for a connection saved earlier that still has nobody chosen."""
         self.editable()
-        found = self.conn()
+        brand = self.brand_id(brand)
+        found = self.conn(brand)
         if not (found['token'] and found['location']):
             raise Refuse(409, 'Connect your social planner first.')
-        problem = self.settle_user(found['location'], found['token'])
-        return {'connection': self.connection_view(), 'users_problem': problem}
+        problem = self.settle_user(found['location'], found['token'], brand)
+        return {'connection': self.connection_view(brand), 'users_problem': problem}
 
-    def choose_user(self, data):
+    def choose_user(self, data, brand=None):
         self.editable()
+        brand = self.brand_id(brand)
         user = data.get('user') if isinstance(data, dict) else None
-        found = self.conn()
+        found = self.conn(brand)
         if not (found['token'] and found['location']):
             raise Refuse(409, 'Connect your social planner first.')
         if not isinstance(user, str) or not PLANNER_ID.fullmatch(user.strip()):
             raise Refuse(400, 'Choose who posts go out as. Nothing was saved.')
         user = user.strip()
-        listed = {u['id']: u['name'] for u in self.users}
-        if self.users and user not in listed:
+        mine = self.users if self.users_for == brand else []
+        listed = {u['id']: u['name'] for u in mine}
+        if mine and user not in listed:
             raise Refuse(400, 'That person is not in the list from your social planner. Nothing was saved.')
-        connection.save(user=user, user_name=listed.get(user, ''))
-        self.users, self._conn = [], None
-        return {'connection': self.connection_view(), 'users_problem': ''}
+        connection.save(user=user, user_name=listed.get(user, ''), brand=brand, owner=white_label.owner(self.root))
+        self.users, self._conn = [], {}
+        return {'connection': self.connection_view(brand), 'users_problem': ''}
 
-    def disconnect(self):
+    def disconnect(self, brand=None):
         self.editable()
+        brand = self.brand_id(brand)
         try:
-            connection.forget()
+            connection.forget(brand, white_label.owner(self.root))  # this brand's only
         except OSError as e:
             raise Refuse(500, self.plain(f'The saved connection could not be removed: {e}'))
-        self.users, self._conn = [], None
-        return {'connection': self.connection_view()}
+        self.users, self._conn = [], {}
+        return {'connection': self.connection_view(brand)}
 
-    def planner_env(self):
-        """The environment for a social_drafts.py process: what the app was started with, plus the saved connection."""
-        return {**connection.env_for_subprocess(self.environ), 'PYTHONUNBUFFERED': '1'}
+    def planner_env(self, brand=None):
+        """The environment for a social_drafts.py process: what the app was started with, plus one brand's saved connection."""
+        brand = white_label.active_id(self.root) if brand is None else brand
+        return {**connection.env_for_subprocess(self.environ, brand, white_label.owner(self.root)), 'PYTHONUNBUFFERED': '1', 'LVVE_BRAND': brand}
 
     # ---- where posts go
-    def chosen(self):
-        """What social.accounts.json holds: {platform: account id}. Read from disk only."""
-        try:
-            saved = json.loads(self.accounts_file.read_text(encoding='utf-8'))
-        except (OSError, ValueError):
-            return {}
-        if not isinstance(saved, dict):
-            return {}
-        return {k: v for k, v in saved.items() if isinstance(k, str) and PLATFORM.fullmatch(k) and isinstance(v, str) and ACCOUNT_ID.fullmatch(v)}
+    def chosen(self, brand=None):
+        """One brand's accounts from social.accounts.json: {platform: account id}. Read from disk only."""
+        saved = white_label.accounts(brand, self.accounts_file, self.root)
+        return {k: v for k, v in saved.items() if PLATFORM.fullmatch(k) and ACCOUNT_ID.fullmatch(v)}
+
+    def found_path(self, brand):
+        return self.found_file if brand == white_label.owner(self.root) else self.found_file.with_name(f'accounts-found-{brand}.json')
 
     @staticmethod
     def clean_accounts(found):
@@ -354,38 +446,43 @@ class Workspace:
                 out.append({'platform': platform, 'name': name, 'id': ident})
         return out[:300]
 
-    def listing(self):
-        """The last list of connected accounts: from this session, or the copy kept in out/. Never asks the planner."""
-        if self.found is None:
+    def listing(self, brand=None):
+        """The last list of one brand's connected accounts: from this session, or the copy kept in out/. Never asks the planner."""
+        brand = white_label.active_id(self.root) if brand is None else brand
+        if brand not in self.found:
             try:
-                kept = json.loads(self.found_file.read_text(encoding='utf-8'))
-                self.found = {'checked': str(kept.get('checked') or '')[:40], 'accounts': self.clean_accounts(kept.get('accounts'))}
+                kept = json.loads(self.found_path(brand).read_text(encoding='utf-8'))
+                self.found[brand] = {'checked': str(kept.get('checked') or '')[:40], 'accounts': self.clean_accounts(kept.get('accounts'))}
             except (OSError, ValueError, AttributeError):
-                self.found = {'checked': '', 'accounts': []}
-        return self.found
+                self.found[brand] = {'checked': '', 'accounts': []}
+        return self.found[brand]
 
-    def where(self):
-        chosen, found = self.chosen(), self.listing()
+    def where(self, brand=None):
+        chosen, found = self.chosen(brand), self.listing(brand)
         names = {(a['platform'], a['id']): a['name'] for a in found['accounts']}
         platforms = list(dict.fromkeys([*ACCOUNT_PLATFORMS, *(a['platform'] for a in found['accounts']), *chosen]))
         return {'platforms': platforms, 'found': found['accounts'], 'checked': found['checked'],
                 'chosen': {p: {'id': i, 'name': names.get((p, i), '')} for p, i in chosen.items()}}
 
-    def missing_message(self, lead):
-        missing = self.missing_env()
+    def missing_message(self, lead, brand=None):
+        missing = self.missing_env(brand)
+        if brand and brand != white_label.active_id(self.root) and not self.from_environment():
+            name = self.brand_name(brand)  # say which client, so the wrong one is never connected by mistake
+            return lead + f' {name} is not connected to a social planner yet. Choose {name} at the top of "Where posts go", then connect it.'
         if not self.from_environment():
             if missing == ['HIGHLEVEL_USER_ID']:
                 return lead + ' Choose who posts go out as under "Connect your social planner" first.'
             return lead + ' Your social planner is not connected yet. Use "Connect your social planner" under Where posts go.'
         return lead + ' These settings are missing on this computer: ' + ', '.join(missing) + '. Ask the person who set this up to add them, then start the app again.'
 
-    def find_accounts(self):
-        missing = self.missing_env()
+    def find_accounts(self, brand=None):
+        brand = self.brand_id(brand)
+        missing = self.missing_env(brand)
         if set(missing) - {'HIGHLEVEL_USER_ID'}:  # listing accounts does not need to know who posts go out as
-            raise Refuse(412, self.missing_message('Nothing was looked up.'), missing=missing)
+            raise Refuse(412, self.missing_message('Nothing was looked up.', brand), missing=missing)
         try:
             r = subprocess.run([*self.tools['send'], 'accounts', '--json'], cwd=self.root, capture_output=True, text=True, encoding='utf-8', errors='replace',
-                               stdin=subprocess.DEVNULL, timeout=90, env=self.planner_env())
+                               stdin=subprocess.DEVNULL, timeout=90, env=self.planner_env(brand))
         except subprocess.TimeoutExpired:
             raise Refuse(504, 'Your social planner took too long to answer. Try again in a minute.')
         except OSError as e:
@@ -397,21 +494,23 @@ class Workspace:
             found = self.clean_accounts(json.loads(r.stdout))
         except ValueError:
             raise Refuse(502, 'Your accounts could not be listed. The answer could not be read.')
-        self.found = {'checked': datetime.datetime.now().strftime('%Y-%m-%d %H:%M'), 'accounts': found}
+        self.found[brand] = {'checked': datetime.datetime.now().strftime('%Y-%m-%d %H:%M'), 'accounts': found}
         try:
             self.out.mkdir(parents=True, exist_ok=True)
-            tmp = self.found_file.with_name(self.found_file.name + '.tmp')
-            tmp.write_text(json.dumps(self.found, indent=2), encoding='utf-8')
-            tmp.replace(self.found_file)
+            kept = self.found_path(brand)
+            tmp = kept.with_name(kept.name + '.tmp')
+            tmp.write_text(json.dumps(self.found[brand], indent=2), encoding='utf-8')
+            tmp.replace(kept)
         except OSError:
             pass  # the list still works for this session
-        return self.where()
+        return self.where(brand)
 
-    def save_accounts(self, data):
+    def save_accounts(self, data, brand=None):
+        brand = self.brand_id(brand)
         picks = data.get('accounts') if isinstance(data, dict) else None
         if not isinstance(picks, dict):
             raise Refuse(400, 'Bad request.')
-        saved, found = self.chosen(), self.listing()['accounts']
+        saved, found = self.chosen(brand), self.listing(brand)['accounts']
         listed = {(a['platform'], a['id']) for a in found}
         known = {*ACCOUNT_PLATFORMS, *(a['platform'] for a in found), *saved}
         out = {}
@@ -423,10 +522,17 @@ class Workspace:
             if not isinstance(ident, str) or ((platform, ident) not in listed and saved.get(platform) != ident):
                 raise Refuse(400, f'The account picked for {platform} is not in the list of your connected accounts. Press Find my connected accounts, choose again, then save. Nothing was saved.')
             out[platform] = ident
-        tmp = self.accounts_file.with_name(self.accounts_file.name + '.tmp')
-        tmp.write_text(json.dumps(out, indent=2), encoding='utf-8')  # the same shape `social_drafts.py accounts --save` writes
-        tmp.replace(self.accounts_file)
-        return {'saved': len(out), **self.where()}
+        try:  # this brand's accounts only. With one brand it is the same flat file `social_drafts.py accounts --save` writes
+            white_label.save_accounts(out, brand, self.accounts_file, self.root)
+        except OSError as e:
+            raise Refuse(500, f'The accounts could not be saved: {e}')
+        return {'saved': len(out), **self.where(brand)}
+
+    def planner_view(self, brand=None):
+        """Everything "Where posts go" shows for one brand."""
+        brand = self.brand_id(brand)
+        where = self.where(brand)
+        return {'brand': brand, 'missing': self.missing_env(brand), 'accounts': bool(where['chosen']), 'connection': self.connection_view(brand), **where}
 
     def state(self):
         uploads = []
@@ -436,7 +542,7 @@ class Workspace:
         with self.lock:
             jobs = [self.job_view(j) for j in self.jobs[-12:]]
         runs, where, missing = self.list_runs(), self.where(), self.missing_env()
-        return {'looks': looks(self.tools['run'][-1]), 'brand': self.brand(), 'uploads': uploads, 'jobs': jobs, 'runs': runs,
+        return {'looks': looks(self.tools['run'][-1]), 'brand': self.brand(), 'brands': self.brands_view(), 'youtube': self.youtube_view(), 'uploads': uploads, 'jobs': jobs, 'runs': runs,
                 'planner': {'missing': missing, 'accounts': bool(where['chosen']), 'connection': self.connection_view(), **where},
                 'checklist': {'settings': not missing, 'accounts': bool(where['chosen']), 'reviewed': any(r['approved'] is True for r in runs)},
                 'library': (self.public / 'library' / 'library.json').is_file(), 'platforms': PLATFORMS, 'max_mb': MAX_VIDEO // 1024 ** 2}
@@ -467,6 +573,10 @@ class Workspace:
         if not file or file != Path(file).name or video.suffix.lower() not in VIDEO or not video.is_file():
             raise Refuse(400, 'Add a video first.')
         name = run_name(data.get('name') or video.stem)
+        brand = self.brand_id(data.get('brand'))  # the brand this run is made in. It is kept with the job and with the run.
+        made_as = self.run_brand(self.runs / name)
+        if made_as and brand and made_as != brand:
+            raise Refuse(409, f'A run called "{name}" was already made for {self.brand_name(made_as)}. Use another name for {self.brand_name(brand)}.')
         speaker = re.sub(r'[\x00-\x1f\x7f]', ' ', str(data.get('speaker') or '')).strip()[:80]
         try:
             shorts = int(data.get('shorts', 3))
@@ -516,6 +626,11 @@ class Workspace:
         cmd += ['--start', day] if day else []
         cmd += ['--times', *times] if times else []
         cmd += [f'--timezone={zone}']
+        # Quick preview first: half size and lower quality, ready in minutes. "Make the final version" on the run finishes it (final()).
+        preview = data.get('preview', False)
+        if not isinstance(preview, bool):
+            raise Refuse(400, 'Quick preview is on or off.')
+        cmd += ['--preview'] if preview else []
         with self.lock:
             if any(j['name'] == name and j['state'] in ('queued', 'running') for j in self.jobs):
                 raise Refuse(409, 'A run with that name is already going. Wait for it, or use another name.')
@@ -523,6 +638,30 @@ class Workspace:
             job = {'id': len(self.jobs) + 1, 'name': name, 'file': file, 'state': 'queued', 'queued': time.time(), 'cmd': cmd,
                    'options': {'speaker': speaker, 'shorts': shorts, 'style': style, 'look': look, 'start': day, 'times': times, 'timezone': zone,
                                'shapes': also, 'variations': variations, 'overlays': overlays}}
+            job['options']['preview'] = preview
+            job['brand'] = brand
+            self.jobs.append(job)
+        self.pending.put(job)
+        return {**self.job_view(job), 'ahead': waiting}
+
+    def final(self, name):
+        """Queue the final version of a run made as a quick preview: the options run.py saved with the preview, without --preview."""
+        folder = self.run_dir(name)
+        try:
+            saved = json.loads((folder / 'preview' / 'options.json').read_text(encoding='utf-8'))
+            video, args = Path(saved['video']), saved['args']
+            if not isinstance(args, list) or not all(isinstance(x, str) for x in args) or '--preview' in args:
+                raise ValueError
+        except (OSError, ValueError, KeyError, TypeError):
+            raise Refuse(409, 'This run has no quick preview to finish. Start it again from the video.')
+        if not video.is_file():
+            raise Refuse(409, 'The video this preview was made from is no longer on this computer. Add it again and start a run with the same name.')
+        cmd = [*self.tools['run'], str(video), f'--name={name}', *(x for x in args if not x.startswith('--name='))]
+        with self.lock:
+            if any(j['name'] == name and j['state'] in ('queued', 'running') for j in self.jobs):
+                raise Refuse(409, 'This run is already being made. Wait for it to finish.')
+            waiting = sum(j['state'] in ('queued', 'running') for j in self.jobs)
+            job = {'id': len(self.jobs) + 1, 'name': name, 'file': video.name, 'state': 'queued', 'queued': time.time(), 'cmd': cmd, 'options': {'preview': False, 'final': True}}
             self.jobs.append(job)
         self.pending.put(job)
         return {**self.job_view(job), 'ahead': waiting}
@@ -538,6 +677,17 @@ class Workspace:
                 job.update(state='running', started=time.time())
             folder = self.runs / job['name']
             code = -1
+            # Start of the job: the run's own brand becomes the active brand before anything is made. One run at a time,
+            # so nothing else renders meanwhile. A run carried on (or its final version) goes back to the brand it was started with.
+            home = white_label.active_id(self.root)
+            brand = job['brand'] = self.run_brand(folder) or job.get('brand') or home
+            try:
+                if brand and brand != home:
+                    white_label.switch(brand, self.root)
+            except (ValueError, OSError) as e:
+                with self.lock:
+                    job.update(state='failed', finished=time.time(), code=-1, error=f'The brand for this run could not be made active: {e}')
+                continue
             try:
                 folder.mkdir(parents=True, exist_ok=True)
                 with open(folder / 'app.log', 'ab') as log:
@@ -545,13 +695,18 @@ class Workspace:
                     log.flush()
                     job['log_from'] = log.tell()
                     proc = subprocess.Popen(job['cmd'], cwd=self.root, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                            start_new_session=True, env={**os.environ, 'PYTHONUNBUFFERED': '1'})
+                                            start_new_session=True, env={**os.environ, 'PYTHONUNBUFFERED': '1', **({'LVVE_BRAND': brand} if brand else {})})
                     job['proc'] = proc
                     if job.get('cancel'):
                         self._kill(proc)
                     code = proc.wait()
             except OSError as e:
                 job['error'] = f'Could not start: {e}'
+            try:  # back to the brand that was active before, so the next run and the command line start from your own brand
+                if home and white_label.active_id(self.root) != home:
+                    white_label.switch(home, self.root)
+            except (ValueError, OSError):
+                pass
             with self.lock:
                 job.pop('proc', None)
                 job.update(state='stopped' if job.get('cancel') else 'done' if code == 0 else 'failed', finished=time.time(), code=code)
@@ -593,8 +748,17 @@ class Workspace:
             if thread is not threading.current_thread():
                 thread.join(timeout=60)
 
+    def run_brand(self, folder):
+        """The brand a run was started with, or '' for a run from before brands were kept apart, or one not made yet."""
+        try:
+            return white_label.run_brand(folder)
+        except ValueError:
+            return ''
+
     def job_view(self, job):
         view = {k: job.get(k) for k in ('id', 'name', 'file', 'state', 'options')}
+        if job.get('brand'):
+            view.update(brand=job['brand'], brand_name=self.brand_name(job['brand']))
         start = job.get('started')
         view['elapsed'] = round((job.get('finished') or time.time()) - start) if start else 0
         text = ''
@@ -641,6 +805,7 @@ class Workspace:
                 posts = [p for p in s.get('posts', []) if isinstance(p, dict) and not (p.get('alternate') is True and p.get('include') is False)]
                 item.update(approved=s.get('approved') is True, posts=len(posts), shorts=sum(p.get('kind') == 'short' for p in posts),
                             cards=sum(p.get('kind') in ('quote', 'carousel') for p in posts), stamp=sched.stat().st_mtime)
+                item['preview'] = s.get('preview') is True  # a quick preview: the run's row offers "Make the final version"
             except (OSError, ValueError, AttributeError):
                 pass
             try:
@@ -648,6 +813,8 @@ class Workspace:
                 item['sent'] = sum(1 for k, v in ledger.items() if k != 'uploads' and isinstance(v, dict))
             except (OSError, ValueError, AttributeError):
                 pass
+            item['brand'] = self.run_brand(folder) or white_label.owner(self.root)  # a run from before brands were kept apart is the first brand's
+            item['brand_name'] = self.brand_name(item['brand']) if item['brand'] else ''
             item['state'] = latest.get(folder.name) or ('done' if item['review'] else 'stopped')
             item['date'] = datetime.datetime.fromtimestamp(item['stamp']).strftime('%Y-%m-%d %H:%M')
             out.append(item)
@@ -674,13 +841,19 @@ class Workspace:
         for p in posts:
             was = before[p['id']]
             # The words, dates and platforms can change. The files cannot, so an edited file can never point somewhere else on this computer.
-            # That covers the other shapes of a short ("files") and which style of a short a post is.
-            if any(p.get(k) != was.get(k) for k in ('media', 'kind', 'files', 'variant', 'group')):
+            # That covers the other shapes of a short ("files"), its cover image and which style of a short a post is.
+            if any(p.get(k) != was.get(k) for k in ('media', 'kind', 'files', 'variant', 'group', 'cover')):
                 raise Refuse(400, f'{p["id"]}: the media files do not match this run.')
             if not isinstance(p.get('alternate', False), bool):
                 raise Refuse(400, f'{p["id"]}: alternate must be true or false.')
             if not isinstance(p.get('text'), str) or len(p['text']) > 5000:
                 raise Refuse(400, f'{p["id"]}: the post text is missing or too long.')
+            # The words written for each platform: {"instagram": {"text": "...", "title": "..."}}. Plain words only, nothing else rides along.
+            texts = p.get('texts', {})
+            if not isinstance(texts, dict) or not all(x in ACCOUNT_PLATFORMS and isinstance(t, dict) and set(t) <= {'text', 'title'}
+                                                      and isinstance(t.get('text', ''), str) and len(t.get('text', '')) <= 5000
+                                                      and isinstance(t.get('title', ''), str) and len(t.get('title', '')) <= 200 for x, t in texts.items()):
+                raise Refuse(400, f'{p["id"]}: the words for one platform are not plain text, or are too long.')
             if not isinstance(p.get('platforms'), list) or not all(x in PLATFORMS for x in p['platforms']):
                 raise Refuse(400, f'{p["id"]}: unknown platform.')
             if not isinstance(p.get('include', True), bool):
@@ -701,9 +874,10 @@ class Workspace:
     # ---- send
     def plain(self, line, *secret):
         """A tool's output line, safe to show: no secret values, and the planner is not named."""
-        found = self.conn()
-        # The values in use (from the environment or the saved connection), plus a key that is being checked right now.
-        for value in sorted({*(found[k] for k in connection.NAMES), self.trying, *secret}, key=len, reverse=True):
+        self.conn()
+        every = [c for _, c in list(self._conn.values())]  # every brand's connection read so far, the active one included
+        # The values in use (from the environment or a saved connection), plus a key that is being checked right now.
+        for value in sorted({*(c[k] for c in every for k in connection.NAMES), self.trying, connection.youtube_key(self.environ)['key'], *secret}, key=len, reverse=True):
             value = str(value or '').strip()
             if len(value) >= 4:
                 line = line.replace(value, '[hidden]')
@@ -721,23 +895,29 @@ class Workspace:
             schedule = json.loads((folder / 'schedule.json').read_text(encoding='utf-8'))
         except (OSError, ValueError):
             raise Refuse(409, 'This run has no schedule yet.')
+        try:  # posts go out through the accounts and connection of the brand the run was made for, never whichever brand is active now
+            brand = white_label.run_brand(folder) or white_label.owner(self.root)
+        except ValueError as e:
+            raise Refuse(409, str(e))
         cmd = [*self.tools['send'], 'plan', str(folder / 'schedule.json')]
         if mode != 'preview':
             if schedule.get('approved') is not True:
                 raise Refuse(409, 'This run is not approved yet. Open the review page, check every post, then press Approve.')
             if mode == 'schedule' and (data or {}).get('confirm') != 'SCHEDULE':
                 raise Refuse(400, 'Type the word SCHEDULE to confirm. Scheduled posts go out on their own.')
-            missing = self.missing_env()
+            missing = self.missing_env(brand)
             if missing:
-                raise Refuse(412, self.missing_message('Nothing was sent.'), missing=missing)
+                raise Refuse(412, self.missing_message('Nothing was sent.', brand), missing=missing)
+            if brand != white_label.active_id(self.root) and not self.chosen(brand):
+                raise Refuse(412, f'No accounts are chosen for {self.brand_name(brand)}. Nothing was sent. Choose {self.brand_name(brand)} at the top of "Where posts go", then pick its accounts.')
             cmd += ['--send'] + (['--schedule'] if mode == 'schedule' else [])
         with self.lock:
             if self.sending:
                 raise Refuse(409, 'Another send is still going. Wait for it to finish.')
             self.sending = True
-            task = {'id': secrets.token_hex(8), 'run': name, 'mode': mode, 'state': 'running', 'lines': [], 'plan': None}
+            task = {'id': secrets.token_hex(8), 'run': name, 'mode': mode, 'state': 'running', 'lines': [], 'plan': None, 'brand': brand}
             self.tasks[task['id']] = task
-        if mode != 'preview' and not self.chosen():
+        if mode != 'preview' and not self.chosen(brand):
             task['lines'].append('No social accounts have been chosen on this computer yet, so every post will be skipped.')
         sender = threading.Thread(target=self._send, args=(task, cmd), daemon=True)
         self.senders = [t for t in self.senders if t.is_alive()] + [sender]
@@ -747,7 +927,7 @@ class Workspace:
     def _send(self, task, cmd):
         try:
             proc = subprocess.Popen(cmd, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
-                                    encoding='utf-8', errors='replace', env=self.planner_env())
+                                    encoding='utf-8', errors='replace', env=self.planner_env(task.get('brand')))
             with proc.stdout:
                 for line in proc.stdout:
                     if line.strip() and len(task['lines']) < 500:
@@ -761,11 +941,11 @@ class Workspace:
         with self.lock:
             self.sending = False
 
-    def tool(self, key, *args, timeout=180):
-        """Run a quick tool and return (ok, lines)."""
+    def tool(self, key, *args, timeout=180, env=None):
+        """Run a quick tool and return (ok, lines). env: extra settings for it, such as the brand whose results it works on."""
         try:
             r = subprocess.run([*self.tools[key], *map(str, args)], cwd=self.root, capture_output=True, text=True, encoding='utf-8', errors='replace',
-                               stdin=subprocess.DEVNULL, timeout=timeout)
+                               stdin=subprocess.DEVNULL, timeout=timeout, env={**os.environ, **env} if env else None)
         except subprocess.TimeoutExpired:
             return False, ['That took too long and was stopped.']
         except OSError as e:
@@ -789,14 +969,69 @@ class Workspace:
         file = dest / f'{name}-{platform}-{datetime.datetime.now().strftime("%Y%m%d-%H%M%S")}.csv'
         file.write_bytes(body)
         lines = []
+        mine = {'LVVE_BRAND': self.run_brand(folder) or white_label.owner(self.root)}  # numbers go to the results of the brand the run was made for
         if (folder / 'schedule.json').is_file():
-            lines += self.tool('learn', 'log', folder)[1]  # so the numbers can be matched to this run's posts
-        ok, more = self.tool('learn', 'import', file, '--platform', platform)
+            lines += self.tool('learn', 'log', folder, env=mine)[1]  # so the numbers can be matched to this run's posts
+        ok, more = self.tool('learn', 'import', file, '--platform', platform, env=mine)
         return {'ok': ok, 'lines': lines + more}
 
-    def report(self):
-        ok, lines = self.tool('learn', 'report')
-        return {'ok': ok, 'lines': lines}
+    def report(self, brand=None):
+        brand = self.brand_id(brand)
+        ok, lines = self.tool('learn', 'report', env={'LVVE_BRAND': brand})  # one brand's results only
+        return {'ok': ok, 'lines': lines, 'brand': brand}
+
+    def youtube_view(self):
+        """What the page may know about the YouTube key: whether there is one and where it is kept. Never the key."""
+        found = connection.youtube_key(self.environ)
+        return {'key': bool(found['key']), 'stored': found['source'], 'channels': {b['id']: connection.youtube_channel(b['id'])[:120] for b in white_label.brands(self.root)}}
+
+    def youtube_numbers(self, data):
+        """Read one brand's public video numbers and add them to that brand's results. A pasted key is kept only when it works."""
+        if not isinstance(data, dict):
+            raise Refuse(400, 'Bad request.')
+        brand = self.brand_id(data.get('brand'))
+        channel = str(data.get('channel') or '').strip() or connection.youtube_channel(brand)
+        if not YOUTUBE_CHANNEL.fullmatch(channel):
+            raise Refuse(400, 'Type your channel handle first, like @yourname.')
+        pasted = str(data.get('key') or '').strip()
+        have = connection.youtube_key(self.environ)
+        if pasted and have['source'] == 'environment':
+            raise Refuse(409, 'The YouTube key on this computer is set in the environment the app was started in, so it cannot be changed here.')
+        if pasted and not YOUTUBE_KEY.fullmatch(pasted):
+            raise Refuse(400, 'Paste the whole YouTube key. It is one line of letters and numbers with no spaces. Nothing was saved.')
+        if not pasted and not have['key']:
+            raise Refuse(412, 'Paste your YouTube key first. docs/CONNECT.md says how to get one.')
+        key = pasted or have['key']
+        ok, lines = self.tool('youtube', '--brand', brand, '--channel', channel, '--json', timeout=120, env={'LVVE_BRAND': brand, 'YOUTUBE_API_KEY': key})
+        out = {}
+        for line in reversed(lines):
+            try:
+                out = json.loads(line)
+                break
+            except ValueError:
+                continue
+        out = out if isinstance(out, dict) else {}
+        failed = not ok or 'error' in out
+        if pasted and (not failed or out.get('kind') not in ('key', 'setup', None)):  # the key itself worked
+            try:
+                connection.save_youtube_key(pasted)
+            except (OSError, RuntimeError) as e:
+                raise Refuse(500, self.plain(f'The key works, but it could not be saved on this computer: {e}', pasted))
+        said = [self.plain(str(l), key) for l in (out.get('lines') if isinstance(out.get('lines'), list) else [])][:50]
+        if failed:
+            problem = self.plain(str(out.get('error') or (lines[-1] if lines else 'It stopped without saying why.')), key)
+            return {'ok': False, 'lines': [problem + (' Nothing was saved.' if pasted and out.get('kind') in ('key', 'setup', None) else '')], 'matched': 0, 'videos': 0, 'youtube': self.youtube_view()}
+        count = lambda k: out.get(k) if isinstance(out.get(k), int) and not isinstance(out.get(k), bool) else 0
+        return {'ok': True, 'lines': said, 'matched': count('matched'), 'videos': count('videos'), 'youtube': self.youtube_view()}
+
+    def youtube_forget(self):
+        if connection.youtube_key(self.environ)['source'] == 'environment':
+            raise Refuse(409, 'The YouTube key on this computer is set in the environment the app was started in, so it cannot be removed here.')
+        try:
+            connection.save_youtube_key('')
+        except (OSError, RuntimeError) as e:
+            raise Refuse(500, f'The key could not be removed: {e}')
+        return {'youtube': self.youtube_view()}
 
     def library(self):
         if not (self.public / 'library' / 'library.json').is_file():
@@ -908,6 +1143,8 @@ def make_handler(ws):
                     self.send_body(PAGE.read_text(encoding='utf-8').replace('__TOKEN__', ws.token).encode(), 'text/html; charset=utf-8')
                 elif path == '/api/state':
                     self.send_json(ws.state())
+                elif path == '/api/planner':  # "Where posts go" for one brand
+                    self.send_json(ws.planner_view((urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get('brand') or [''])[0]))
                 elif len(parts) == 3 and parts[:2] == ['api', 'tasks']:
                     task = ws.tasks.get(parts[2])
                     self.send_json({k: task[k] for k in ('run', 'mode', 'state', 'lines', 'plan')} if task else {'error': 'Not found'}, 200 if task else 404)
@@ -978,6 +1215,7 @@ def make_handler(ws):
             url = urllib.parse.urlparse(self.path)
             parts = urllib.parse.unquote(url.path).strip('/').split('/')
             query = urllib.parse.parse_qs(url.query)
+            brand = (query.get('brand') or [''])[0]
             try:
                 if parts == ['api', 'upload']:
                     self.send_json(self.receive_video(), 201)
@@ -987,24 +1225,38 @@ def make_handler(ws):
                     self.send_json(ws.cancel(int(parts[2])))
                 elif len(parts) == 4 and parts[:2] == ['api', 'runs'] and parts[3] == 'schedule':
                     self.send_json(ws.save_schedule(parts[2], self.json_body()))
+                elif len(parts) == 4 and parts[:2] == ['api', 'runs'] and parts[3] == 'final':
+                    self.send_json(ws.final(parts[2]), 202)
                 elif len(parts) == 4 and parts[:2] == ['api', 'runs'] and parts[3] == 'send':
                     self.send_json(ws.send(parts[2], self.json_body()), 202)
                 elif len(parts) == 4 and parts[:2] == ['api', 'runs'] and parts[3] == 'results':
                     self.send_json(ws.import_results(parts[2], (query.get('platform') or [''])[0], self.body(MAX_CSV)))
-                elif parts == ['api', 'connect']:
-                    self.send_json(ws.connect(self.json_body()))
+                elif parts == ['api', 'connect']:  # ?brand=ID on these says whose connection and accounts. Without it: the active brand.
+                    self.send_json(ws.connect(self.json_body(), brand))
                 elif parts == ['api', 'connect', 'users']:
-                    self.send_json(ws.load_users())
+                    self.send_json(ws.load_users(brand))
                 elif parts == ['api', 'connect', 'user']:
-                    self.send_json(ws.choose_user(self.json_body()))
+                    self.send_json(ws.choose_user(self.json_body(), brand))
                 elif parts == ['api', 'disconnect']:
-                    self.send_json(ws.disconnect())
+                    self.send_json(ws.disconnect(brand))
                 elif parts == ['api', 'accounts', 'find']:
-                    self.send_json(ws.find_accounts())
+                    self.send_json(ws.find_accounts(brand))
                 elif parts == ['api', 'accounts']:
-                    self.send_json(ws.save_accounts(self.json_body()))
+                    self.send_json(ws.save_accounts(self.json_body(), brand))
                 elif parts == ['api', 'report']:
-                    self.send_json(ws.report())
+                    self.send_json(ws.report(brand))
+                elif parts == ['api', 'brands']:
+                    self.send_json(ws.save_brand(self.json_body()), 201)
+                elif len(parts) == 3 and parts[:2] == ['api', 'brands']:
+                    self.send_json(ws.save_brand(self.json_body(), parts[2]))
+                elif len(parts) == 4 and parts[:2] == ['api', 'brands'] and parts[3] == 'activate':
+                    self.send_json(ws.activate_brand(parts[2]))
+                elif len(parts) == 4 and parts[:2] == ['api', 'brands'] and parts[3] == 'logo':
+                    self.send_json(ws.brand_logo(parts[2], urllib.parse.unquote(self.headers.get('X-File-Name') or ''), self.body(MAX_LOGO)))
+                elif parts == ['api', 'results', 'youtube']:
+                    self.send_json(ws.youtube_numbers(self.json_body()))
+                elif parts == ['api', 'results', 'youtube', 'forget']:
+                    self.send_json(ws.youtube_forget())
                 elif parts == ['api', 'library']:
                     self.send_json(ws.library())
                 else:

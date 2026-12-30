@@ -18,6 +18,8 @@ The page only works on this computer. Other people on your network cannot open i
 
 **Turn a video into posts.** Drop a video (MP4, MOV, M4V or WEBM, up to 4 GB). It is copied to `out/uploads/`. Fill in the speaker name, how many shorts (0 to 6), the shorts style, the card look, the first posting day, the posting time and the timezone. "Let my results decide" uses what has done best for you so far. Press **Make my posts**.
 
+**Quick preview first (a few minutes, lower quality)** is ticked for you, and unticked on its own when the video is 90 seconds or shorter. A preview has the same clips, words and graphics as the final, but half size and rough on purpose, so you can catch a wrong clip or caption in minutes instead of waiting for the full run. It makes one style of each short, no extra shapes, no full video and no copy per platform. On the review page a banner says it is a preview and there is no Approve button: fix the words and dates and press "Save my changes". Back in the app, the run shows **Make the final version**. That runs the same choices at full quality, keeps the clips and graphics you saw, and keeps the words and dates you saved. A preview can never be sent. On the 2-core test machine one 20-second short took 56 seconds to draw as a preview against about 3 minutes 15 seconds at full quality, so three shorts from a 4-minute talk should take about 10 minutes instead of the 35 they took at full quality (the 10 is worked out from that one measured short, not timed end to end).
+
 Under **Also make** you can ask for more from the same video. Each choice adds time, and a note under the boxes says how much.
 
 - **4:5 for the feed**, **Square**, **Widescreen**: each short in that shape too. When you send, Facebook gets the 4:5 file, LinkedIn the 4:5 or square file, and Instagram, TikTok and YouTube the vertical one. Widescreen only works when the footage is widescreen. A shape that would cover your face or cut off a graphic is skipped, and the review page says why.
@@ -29,6 +31,7 @@ Under **Also make** you can ask for more from the same video. Each choice adds t
 **Your runs.** Every folder in `out/runs`, newest first, with its date, how many shorts, card posts and posts are planned, and whether it is approved.
 
 - **Review** opens the run's review page. Fix the words, dates and platforms there. "Approve and save" writes the plan into the run. The plan before your change is kept as `schedule.prev.json`.
+- **Words for each platform**: every post is written once per platform, from your own sentences only. Nothing is reworded or added, and there are no hashtags or emojis. Instagram opens on the hook line and ends "Follow @yourhandle for more." Facebook is short paragraphs and your site. LinkedIn is longer. TikTok is one or two short sentences. YouTube gets a title (90 characters or less) and a short description. Google stays under 300 characters. On the review page, pick a platform under "Post text for" to read and fix its words. The counter shows the platform's limit. "Same for all" copies the words you are looking at to every platform of that post. A run made before this has one text for everywhere and still works the same. The brand lines come from `handle`, `url` and `cta_slide` in `brand.config.json`.
 - **Check what will be sent** lists the posts that would go out. It sends nothing. A one-line count comes first, like "8 posts to 4 platforms, 26 items. Skipped: tiktok (no account chosen)." Under it, each post shows the platforms it goes to and the ones it skips, and why. When a short was made in more than one shape, the shape each platform gets is in brackets, like "Facebook (4:5)". The tool's own lines stay below. Save as drafts and Schedule posts show the same count for what was sent.
 - **Save as drafts** puts the posts in your social planner as drafts. Nothing goes public.
 - **Schedule posts** books each post for its date. These go public on their own, so you must type the word SCHEDULE first.
@@ -88,10 +91,16 @@ The accounts to post to are chosen in the page, under **Where posts go**. The te
 - Call out to the internet. Only the send buttons, **Find my connected accounts**, **Test and save** and **Load my team** do, through `scripts/social_drafts.py`. Test and save and Load my team only read (your location and your team list).
 - Save a key that did not work, or show a saved key.
 
+## Brands, covers, stories
+
+- **Brands.** Add a brand in the Brands panel (name, color, logo, handle, website, word list). Pick the brand when you start a video. Each brand has its own connection, accounts and results, and a run can never be sent with another brand's connection.
+- **Covers.** Each short gets a cover image when a good frame exists. It is sent with the video to Instagram and Facebook.
+- **Stories.** Run with `--stories` to also make each quote card in story size. Story posts are added switched off; turn them on in the review page.
+- **Pinterest.** Needs a board ID saved as `pinterest_board` in `social.accounts.json`. Picture pins only.
+
 ## Not built yet
 
 - Choosing platforms per post in the app page. Each post's platforms are set on the review page.
-- Changing brand in the page.
 - Deleting runs or uploads. Remove folders in `out/runs` and files in `out/uploads` by hand.
 - Remembering the line of waiting videos after the app is closed.
 

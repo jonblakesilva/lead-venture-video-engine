@@ -24,3 +24,6 @@ templates/installed/
 social.accounts.json
 /library.sources.json
 learn/
+profiles/.state/
+public/covers/
+public/brand/*/

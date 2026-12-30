@@ -59,6 +59,37 @@ class ContentPack(unittest.TestCase):
             cp.main(['video.mp4', 'words.json', 'out', '--template', 'neon'])
         self.assertEqual(stop.exception.code, 2)
 
+    def test_stories_are_off_unless_asked_for(self):
+        import json, tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / 'pack'
+            out.mkdir()
+            (out / 'plan.json').write_text(json.dumps({'quotes': [{'text': 'It works.'}], 'carousel': []}), encoding='utf-8')
+            words = Path(d) / 'words.json'
+            words.write_text(json.dumps({'words': WORDS}), encoding='utf-8')
+            for extra, want in (([], False), (['--stories'], True)):
+                with mock.patch.object(cp.subprocess, 'run') as ran:
+                    cp.main(['video.mp4', str(words), str(out), '--check', '--template', 'chat', *extra])
+                command = ran.call_args[0][0]
+                self.assertEqual(command[0], 'node')
+                self.assertEqual('--stories' in command, want)
+                self.assertEqual(command[command.index('--template') + 1], 'chat')
+
+    def test_story_cards_are_named_and_sized_as_the_schedule_expects(self):
+        root = Path(__file__).resolve().parents[1]
+        mjs = (root / 'scripts' / 'cards.mjs').read_text(encoding='utf-8')
+        self.assertIn('story: [1080, 1920]', mjs)
+        self.assertIn("name('story', i) + '.png'", mjs)   # run.py picks cards/LOOK/story-NN.png up by name
+        self.assertIn("name('story', i) + '.jpg'", mjs)   # Instagram Stories take JPEG only (social_drafts.story_media)
+        self.assertIn("process.argv.includes('--stories') || plan.stories === true", mjs)
+        card = (root / 'src' / 'Card.tsx').read_text(encoding='utf-8')
+        # The top and bottom of a story that the apps cover, and the 9:16 test that turns the story layout on. A 4:5 card has no such margins.
+        self.assertIn('export const STORY_SAFE = {top: 250, bottom: 340};', card)
+        self.assertIn('const story = height >= width * 1.6', card)
+        self.assertGreater(1350 / 1080, 1.2)
+        self.assertLess(1350 / 1080, 1.6)
+
 
 if __name__ == '__main__':
     unittest.main()

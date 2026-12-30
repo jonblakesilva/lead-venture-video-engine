@@ -3,6 +3,7 @@ import {AbsoluteFill, Composition, Sequence, Series, registerRoot} from 'remotio
 import {BrandContext, brand} from './brand';
 import {ensureFonts} from './fonts';
 import {Card, CardProps, cardDefaults} from './Card';
+import {COVER, Cover, coverDefaults} from './Cover';
 import {LongProps, LongVideo, longDefaults} from './LongVideo';
 import {Scene, catalog} from './scenes';
 import {SceneData} from './scenes/types';
@@ -72,6 +73,7 @@ registerRoot(() => (
       <Composition key={p.id} {...p} component={Short} durationInFrames={360} fps={FPS} defaultProps={defaults} calculateMetadata={byDuration<ShortProps>} />
     ))}
     <Composition id="Card" component={Card} durationInFrames={1} fps={FPS} width={1080} height={1350} defaultProps={cardDefaults} calculateMetadata={({props}: {props: CardProps}) => ({width: props.width ?? 1080, height: props.height ?? 1350})} />
+    <Composition id="Cover" component={Cover} durationInFrames={1} fps={FPS} width={COVER.width} height={COVER.height} defaultProps={coverDefaults} />
     <Composition id="Demo" component={Demo} durationInFrames={reel.reduce((s, x) => s + x.frames, 0)} fps={FPS} width={1080} height={1920} />
     <Composition id="Catalog" component={Catalog} durationInFrames={catalog.reduce((s, x) => s + x.frames, 0)} fps={FPS} width={1080} height={1080} />
     {catalog.map((s) => (

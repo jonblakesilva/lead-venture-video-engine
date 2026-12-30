@@ -41,7 +41,16 @@ LOGO_TOP = {True: 0.075, False: 0.05}  # key: is the frame taller than wide
 HOOK_TOP = {True: 0.14, False: 0.16}
 CAPTION_BOTTOM = 0.2  # distance of the caption band from the bottom edge in a tall frame
 SQUARE_FROM_FEED = 56  # rows cut from the top of the 1080x1350 picture: logo (101 down) and captions (end at 1080) both stay in
-SAFE_FLOATS = {'keyword-pill'}  # floating graphics checked by eye to sit inside the square cut
+# Floating graphics looked at in the 4:5 picture and its square cut (stills of each one over a real short): drawn at the top
+# they sit under the logo, inside the cut and above the captions. Whether one also clears the face depends on how tall its
+# words make it and where the face is, so that is measured for every short (float_problem). spotlight is not here: its box
+# is placed by percent of the 9:16 frame and would point somewhere else.
+SAFE_FLOATS = {'keyword-pill', 'stat-pop', 'callout-arrow', 'text-bubble', 'review-stars', 'progress-steps', 'price-slash', 'calendar-fill', 'toast-stack', 'timeline-bar'}
+FLOAT_TOP = 0.135     # where src/scenes/overlays.tsx starts a top overlay in the 4:5 frame, as a share of its height
+FLOAT_BOTTOM = 0.7    # where a bottom overlay ends
+HAIR_ROOM = 0.02      # an overlay may reach this far past the hairline: it touches hair, not the forehead
+NAMES = {'keyword-pill': 'keyword', 'stat-pop': 'number card', 'callout-arrow': 'handwritten note', 'text-bubble': 'text messages', 'review-stars': 'review stars',
+         'progress-steps': 'steps', 'price-slash': 'price card', 'calendar-fill': 'calendar', 'toast-stack': 'alerts', 'timeline-bar': 'timeline', 'spotlight': 'spotlight box'}
 
 
 def measure(video):
@@ -142,6 +151,36 @@ def hook_fit(text, width, height):
     return size * u, lines, most
 
 
+def float_problem(props, shape='feed'):
+    """Why a floating graphic would look wrong in the 4:5 picture (the square is cut from it), or None.
+
+    In that frame overlays are drawn at their plain size, a quarter smaller than on 9:16, so the heights measured for
+    the vertical frame (overlay_plan.height) are divided by 1.25. The face is found the same way as for the hook title.
+    """
+    import overlay_plan
+    w, h = SHAPES['feed']
+    focus = props.get('focus') or []
+    face = 0.45 if not focus else focus[0]['y'] / 100 if float(props.get('sourceAspect') or 0) >= w / h else 0.5
+    hair, chin, captions = (face - 0.16 + HAIR_ROOM) * h, (face + 0.16) * h, h * (1 - CAPTION_BOTTOM) - 150
+    for v in props.get('visuals') or []:
+        scene = v.get('scene') or {}
+        kind = scene.get('id')
+        if v.get('mode') != 'float' or not kind:
+            continue
+        name = NAMES.get(kind, kind)
+        if kind not in SAFE_FLOATS:
+            return f'the {name} graphic is placed for the vertical frame and has not been checked in this shape' if kind != 'spotlight' else 'the spotlight box is placed by percent of the vertical frame and would point at the wrong place in this shape'
+        tall = overlay_plan.height(scene) / 1.25
+        position = scene.get('position') or 'top'
+        top = h * FLOAT_TOP if position == 'top' else h * FLOAT_BOTTOM - tall if position == 'bottom' else h / 2 - tall / 2
+        over = min(top + tall, chin) - max(top, hair)
+        if over > 0:
+            return f'the {name} graphic at {v.get("start", 0):g}s would cover the face in this shape (it is {tall:.0f}px tall at the {position if position in ("top", "bottom") else "middle"} and reaches {over:.0f}px into the face)'
+        if top + tall > captions and top < h * (1 - CAPTION_BOTTOM):
+            return f'the {name} graphic at {v.get("start", 0):g}s would sit on the captions in this shape'
+    return None
+
+
 def why_not(shape, props, entry=ENTRY):
     """A plain reason this shape would look wrong for these props, or None when it is safe to make."""
     w, h = SHAPES[shape if shape != 'square' else 'feed']
@@ -168,9 +207,11 @@ def why_not(shape, props, entry=ENTRY):
     if shape == 'square':
         if props.get('layout', 'full') != 'full' or props.get('captionPlace') == 'seam' or props.get('lowerThird') or props.get('progress'):
             return 'this layout has graphics at the frame edges that a square cut would clip'
-        odd = sorted({v.get('scene', {}).get('id') or v.get('mode') or 'graphic' for v in props.get('visuals') or [] if v.get('mode') != 'float' or v.get('scene', {}).get('id') not in SAFE_FLOATS})
+        odd = sorted({v.get('scene', {}).get('id') or v.get('mode') or 'graphic' for v in props.get('visuals') or [] if v.get('mode') != 'float'})
         if odd:
             return f'graphics not checked for the square cut: {", ".join(odd)}'
+    if shape in ('feed', 'square'):
+        return float_problem(props, shape)
     return None
 
 

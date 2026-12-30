@@ -8,7 +8,7 @@
 
 **Drop in one video of you talking. Get shorts, a carousel, quote cards and a posting schedule. You approve. Then it sends to every platform.**
 
-![Status](https://img.shields.io/badge/status-beta-orange) ![Tests](https://img.shields.io/badge/tests-286%20passing-brightgreen) ![Looks](https://img.shields.io/badge/card%20looks-11-blue) ![Scenes](https://img.shields.io/badge/scenes-53-purple) ![Runs](https://img.shields.io/badge/runs-on%20your%20computer-black)
+![Status](https://img.shields.io/badge/status-beta-orange) ![Tests](https://img.shields.io/badge/tests-444%20passing-brightgreen) ![Looks](https://img.shields.io/badge/card%20looks-11-blue) ![Scenes](https://img.shields.io/badge/scenes-53-purple) ![Runs](https://img.shields.io/badge/runs-on%20your%20computer-black)
 
 [Start in 2 minutes](#start-in-2-minutes) · [What you get](#what-you-get-from-one-video) · [The app](#the-app-no-terminal) · [Connect and send](#connect-and-send) · [Honest status](#honest-status)
 
@@ -31,6 +31,7 @@
 2. [How it works](#how-it-works)
 3. [What you get from one video](#what-you-get-from-one-video)
 4. [The app (no terminal)](#the-app-no-terminal)
+   - [Quick preview first](#quick-preview-first)
 5. [Connect and send](#connect-and-send)
 6. [Eleven card looks](#eleven-card-looks)
 7. [53 scenes and floating graphics](#53-scenes-and-floating-graphics)
@@ -119,6 +120,9 @@ flowchart LR
 | **More shapes** (optional) | 4:5 for the feed, square, and widescreen. Each platform gets its best shape on its own: Facebook and LinkedIn get 4:5, Instagram, TikTok and YouTube get vertical. |
 | **3 styles of each short** (optional) | Educational, energy and premium. Same cut, same words, different feel. Post one and keep two as alternates, or post all three on different days. |
 | **Full video** | Widescreen talks get the cleaned-up full version with graphics cards. |
+| **Captions written per platform** | A YouTube title, a short TikTok line, an Instagram caption with the hook on its own first line, a longer LinkedIn write-up. All built from your own sentences, word for word. No hashtags. Edit each one on the review page. |
+| **Cover images** | A flattering frame from the short with your hook on it, sent with the video to Instagram and Facebook. If no good frame exists it makes none, and never uses a bad one. |
+| **Story-size quote cards** (optional) | Every quote card at 9:16 for Instagram and Facebook Stories, kept clear of the top and bottom the apps cover. |
 | **Carousel** | 7 pages from one clear section of your talk, with a cover and a follow page. |
 | **Quote cards** | Your strongest lines, one per card. |
 | **Photos of you** | Pulled from moments you pause: eyes open, mouth closed, no hand near your face. |
@@ -145,6 +149,18 @@ A page on your own computer. Nobody else on your network can open it.
 7. **"Save as drafts"** or **"Schedule posts"**.
 
 Full guide: [docs/APP.md](docs/APP.md).
+
+---
+
+## Quick preview first
+
+A 4-minute talk can take half an hour to render. **Quick preview** makes small, rough versions in about a third of the time so you can check the clips and the words first.
+
+1. Leave "Quick preview first" ticked when you start.
+2. Check the picks and fix the words on the review page. A preview can never be sent.
+3. Press **Make the final version**. It reuses the cuts and your edits and renders full quality.
+
+From the terminal: `python scripts/run.py VIDEO --preview`, then the same command without `--preview`.
 
 ---
 
@@ -184,6 +200,7 @@ Setting `HIGHLEVEL_TOKEN`, `HIGHLEVEL_LOCATION_ID` and `HIGHLEVEL_USER_ID` in yo
 | --- | :-: | :-: | :-: | :-: | :-: | :-: |
 | Shorts | ✓ vertical | ✓ 4:5 if made | ✓ vertical | ✓ vertical | optional, 4:5 if made | |
 | Carousel and quote cards | ✓ | ✓ | | | ✓ | optional |
+| Story-size quote cards (off until you turn them on) | ✓ story | ✓ story | | | | |
 
 Change any post's platforms on the review page.
 
@@ -244,6 +261,8 @@ python scripts/learn.py retention retention.csv out/runs/NAME/work/edited.json
 
 Or use "Add results for this run" in the app.
 
+**YouTube numbers without a file.** Save a YouTube Data API key in the Results panel and press "Get my YouTube numbers". It pulls views, likes and comments for your channel and matches them to your posts. Watch time is not in that data, so retention still needs the export file. [How to get the key](docs/CONNECT.md).
+
 **It is careful on purpose:**
 
 - A choice needs **5+ posts with 200+ views each** and a **15% lead** before it becomes the default.
@@ -289,6 +308,8 @@ python scripts/white_label.py --name "Acme Roofing" --accent "#e11d48" --activat
 "vocabulary": { "Corey Ridge": "Quarry Ridge" }
 ```
 
+**More than one brand.** Add clients in the app's Brands panel, or `python scripts/white_label.py --list` and `--use ID`. Each brand keeps its own look, word list, connection, accounts and results. A run remembers its brand and cannot be sent with another brand's connection.
+
 **A copy for someone else.** `python scripts/affiliate_edition.py ../their-copy` makes a clean copy with a neutral brand and lists the files that still name yours.
 
 ---
@@ -324,6 +345,11 @@ Full guide: [docs/EDITORS.md](docs/EDITORS.md).
 | Choose how many shorts | add `--shorts 4` |
 | Also make feed, square or widescreen versions | add `--shapes feed square wide` |
 | Make 3 styles of each short | add `--variations 3` |
+| Quick rough version first | add `--preview` |
+| Story-size quote cards | add `--stories` |
+| Skip cover images | add `--covers off` |
+| Run as another brand | add `--brand ID` |
+| Get YouTube numbers | `python scripts/results_youtube.py --channel @handle` |
 | Floating graphics: from speech, numbers only, or none | add `--overlays auto`, `basic` or `off` |
 | Choose posting times | add `--times 08:15 17:30 --timezone America/New_York` |
 | See what would be sent | `python scripts/social_drafts.py plan out/runs/NAME/schedule.json` |
@@ -376,13 +402,17 @@ Every other tool, one per line: [docs/TOOLS.md](docs/TOOLS.md).
 
 | Area | Status |
 | --- | --- |
-| Automated tests | 286 passing, plus a slow end-to-end suite |
+| Automated tests | 444 passing, plus a slow end-to-end suite |
 | Real phone video (2:30) to finished short | Done, December 2026 |
 | Real widescreen talk (3:55) through review, shorts, cards and schedule | Done |
 | Caption name fixes and clip picker on real footage | Done |
 | Account list read from a real account | Done |
 | One text-only draft saved to a real account | Done |
 | Floating graphics from speech, 4:5 and widescreen shapes, energy style | One real short of each rendered and checked frame by frame |
+| Covers, story cards, a square short with graphics, a preview short, a second brand's card | One real example of each rendered and looked at |
+| **Preview then final, covers, stories and per-platform captions in one full run** | **Stand-ins only, not on real footage end to end** |
+| **Sending covers, stories or Pinterest pins** | **Built from the planner's docs, never sent live** |
+| **YouTube numbers** | **Mocked only, no live key tried** |
 | **Full run with extra shapes and 3 styles together** | **Tested with stand-ins only, not on real footage end to end** |
 | **The app: real upload, real run, real send** | **Not clicked through by a person yet** |
 | **Connect card against a live key** | **Not tested live** |
@@ -425,7 +455,7 @@ Everything is made on your computer. Media only leaves when you press send, and 
 
 <details>
 <summary><b>Can I use it for clients?</b></summary>
-Yes, one brand at a time today. Switch brands with white_label.py between runs. Per-run brand switching in the app is not built yet.
+Yes. Add each client as a brand in the app. Each brand has its own look, connection, accounts and results, and one video is made at a time.
 </details>
 
 <details>

@@ -29,6 +29,15 @@ def tall_entry(folder, landscape_top=0.16):
 
 
 class Rules(unittest.TestCase):
+    def test_every_float_overlay_has_a_verdict_and_the_4_5_frame_rule_is_in_the_component(self):
+        self.assertEqual(ep.SAFE_FLOATS | {'spotlight'}, set(ep.NAMES))
+        tsx = (ROOT / 'src' / 'scenes' / 'overlays.tsx').read_text(encoding='utf-8')
+        # Plain size and a start under the logo in the 4:5 frame only. 9:16 keeps 1.25 and 0.12.
+        self.assertIn('feed = tall && h < w * 1.6, u = (Math.min(w, h) / 1080) * (tall && !feed ? 1.25 : 1)', tsx)
+        self.assertIn(f'top: h * (feed ? {ep.FLOAT_TOP} : tall ? 0.12 : 0.08)', tsx)
+        self.assertGreater(ep.FLOAT_TOP * 1350, ep.LOGO_TOP[True] * 1350 + 76)  # under the logo
+        self.assertGreater(ep.FLOAT_TOP * 1350, ep.SQUARE_FROM_FEED)            # inside the square cut
+
     def test_sizes_and_best_shape(self):
         self.assertEqual(ep.SHAPES, {'vertical': (1080, 1920), 'feed': (1080, 1350), 'square': (1080, 1080), 'wide': (1920, 1080)})
         self.assertEqual(ep.BEST_SHAPE['linkedin'], ['feed', 'square', 'vertical'])
@@ -62,7 +71,25 @@ class Rules(unittest.TestCase):
             self.assertIn('cover the face', ep.why_not('feed', {**PROPS, 'focus': [{'t': 0, 'x': 50, 'y': 36}]}, entry))
             # The 104-letter title that used to be refused for the feed now gets smaller type and fits.
             self.assertIsNone(ep.why_not('feed', {**PROPS, 'hook': {'text': LONG_HOOK, 'end': 6}, 'focus': [{'t': 0, 'x': 50, 'y': 56.8}]}, entry))
-            self.assertIn('stat-pop', ep.why_not('square', {**PROPS, 'visuals': [{'start': 0, 'end': 1, 'mode': 'float', 'scene': {'id': 'stat-pop'}}]}, entry))
+            # Floating graphics at the top fit the 4:5 picture and its square cut when they end above the face (focus y 55: hairline 527px down).
+            float_ = lambda scene, **more: {**PROPS, 'visuals': [{'start': 3, 'end': 5, 'mode': 'float', 'scene': scene}], **more}
+            for scene in ({'id': 'stat-pop', 'title': 'brought in', 'metric': 18000, 'position': 'top'}, {'id': 'review-stars', 'values': [55, 150]}, {'id': 'text-bubble', 'items': ['Reply to my message']},
+                          {'id': 'callout-arrow', 'title': 'This part'}, {'id': 'progress-steps', 'items': ['Call', 'Quote', 'Book']}, {'id': 'price-slash', 'values': [500, 199]},
+                          {'id': 'toast-stack', 'items': ['New lead']}, {'id': 'timeline-bar', 'items': ['Kickoff', 'Live'], 'labels': ['Day 1', 'Day 7']}):
+                for shape in ('feed', 'square'):
+                    self.assertIsNone(ep.why_not(shape, float_(scene), entry), (shape, scene['id']))
+            # Too tall for where this face is: three messages, or the calendar. The reason names the graphic and the time.
+            tall = ep.why_not('square', float_({'id': 'text-bubble', 'title': 'Text message', 'items': ['Hey Sam, thanks for your business!', 'Thanks! My neighbor needs you too.', 'Send them my way.']}), entry)
+            self.assertIn('text messages graphic at 3s would cover the face', tall)
+            self.assertIn('calendar', ep.why_not('feed', float_({'id': 'calendar-fill', 'metric': 17}), entry))
+            self.assertIsNone(ep.why_not('square', float_({'id': 'calendar-fill', 'metric': 17}, focus=[{'t': 0, 'x': 50, 'y': 62}]), entry))  # a lower face leaves room
+            # Placed lower for the vertical frame, an overlay lands on the face here. The spotlight box points by percent of the vertical frame.
+            self.assertIn('cover the face', ep.why_not('square', float_({'id': 'stat-pop', 'position': 'bottom'}), entry))
+            self.assertIn('cover the face', ep.why_not('feed', float_({'id': 'keyword-pill', 'keyword': 'Speed', 'position': 'center'}), entry))
+            self.assertIn('spotlight box', ep.why_not('square', float_({'id': 'spotlight', 'values': [18, 30, 64, 22]}), entry))
+            self.assertIn('not been checked', ep.why_not('square', float_({'id': 'brand-new-overlay'}), entry))
+            self.assertIsNone(ep.why_not('wide', float_({'id': 'stat-pop', 'position': 'bottom'}, hook=None), entry))  # the wide frame is drawn its own way
+            self.assertIn('graphics not checked for the square cut: checklist', ep.why_not('square', {**PROPS, 'visuals': [{'start': 0, 'end': 1, 'mode': 'panel', 'scene': {'id': 'checklist'}}]}, entry))
             self.assertIsNone(ep.why_not('square', {**PROPS, 'visuals': [{'start': 0, 'end': 1, 'mode': 'float', 'scene': {'id': 'keyword-pill'}}]}, entry))
             self.assertIn('clip', ep.why_not('square', {**PROPS, 'progress': True}, entry))
         with tempfile.TemporaryDirectory() as d:

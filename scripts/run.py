@@ -19,6 +19,9 @@ More from the same footage, each adding render time:
   --variations 3              each short in three styles (educational, energy, premium). One is scheduled, you can switch on the review page
   --overlays auto|basic|off   graphics floated over you, chosen from what you say
 
+In a hurry to see the picks: --preview makes the same clips, words and graphics at half size in a few minutes, in
+out/runs/NAME/preview/. A preview cannot be approved or sent. Run again without --preview for the final version.
+
 Run it again after a stop and it carries on where it left off. Automatic picks (cuts, clips, quotes)
 are a first pass from wording and sound. Watch every video with sound before it goes out.
 """
@@ -30,6 +33,7 @@ PUBLIC = ROOT / 'public'
 sys.path.insert(0, str(Path(__file__).parent))
 import bad_takes, clip_candidates, content_pack, export_platforms, learn, level_speech, overlay_plan, variants  # noqa: E402
 from multiply_content import sentences  # noqa: E402
+import captions  # noqa: E402
 
 LOOKS = ['bold', 'notes', 'tweet', 'photo', 'clean', 'frame', 'poster', 'editorial', 'chat', 'checklist', 'spotlight']
 SHORT_ON = ['instagram', 'facebook', 'tiktok', 'youtube']
@@ -94,6 +98,75 @@ def render_threads():
     return str(max(1, min(os.cpu_count() or 2, int(free // 3))))
 
 
+# --preview: the same cuts, clips, words and graphics, drawn at half size and lower quality so it is ready in minutes.
+PREVIEW = {'scale': '0.5', 'jpeg': '60', 'crf': '28', 'preset': 'veryfast', 'cards': '0.5'}
+
+
+def render_command(composition, out, props, crf, cores, browser=(), preview=False):
+    """The Remotion command for one video. The final is as it always was. A preview is half size with rougher frames and a faster encode."""
+    quality = [f'--scale={PREVIEW["scale"]}', f'--jpeg-quality={PREVIEW["jpeg"]}', f'--crf={PREVIEW["crf"]}', f'--x264-preset={PREVIEW["preset"]}'] if preview else [f'--crf={crf}']
+    return ['npx', 'remotion', 'render', 'src/index.tsx', composition, out, f'--props={props}', *quality, f'--concurrency={cores}', '--overwrite', '--log=error', *browser]
+
+
+def rerun_args(a, name, leave=('video', 'name', 'preview')):
+    """The options of this run as a command line without --preview, so the final version can be made with the same choices."""
+    out = [f'--name={name}']
+    for action in parser()._actions:
+        value = getattr(a, action.dest, None)
+        if not action.option_strings or action.dest in leave or action.dest == 'help' or value is None or value is False or value == [] or value == action.default:
+            continue
+        flag = action.option_strings[0]
+        out += [flag] if value is True else [flag, *map(str, value)] if isinstance(value, list) else [f'{flag}={value}']
+    return out
+
+
+def made_from(c, part, a, brand):
+    """What one short's clip, framing and graphics were made from. When this is unchanged, the saved files are used again."""
+    return {'clip': [c['start'], c['end']], 'words': part, 'style': a.style, 'overlays': a.overlays, 'speaker': a.speaker, 'brand': str(brand)}
+
+
+def into_preview(schedule):
+    """Mark a schedule as a preview that can never be sent, and point its card images at the preview folder."""
+    move = lambda m: 'preview/' + m if isinstance(m, str) and m.startswith('cards/') else m
+    for p in schedule['posts']:
+        p['media'] = [move(m) for m in p['media']]
+        if isinstance(p.get('files'), dict):
+            p['files'] = {k: move(v) for k, v in p['files'].items()}
+    return {**schedule, 'preview': True, 'approved': False, 'note': 'Quick preview. Lower quality on purpose. Check the clips and words, then make the final version. A preview cannot be approved or sent.'}
+
+
+def cards_drawn(folder):
+    """True when the last picture of the card plan in this folder is there. cards.mjs draws quotes first, then the carousel."""
+    plan = load(Path(folder) / 'plan.json')
+    pages = len(plan.get('carousel') or []) + (1 if plan.get('cta') else 0)
+    last = f'carousel-{pages:02d}.png' if pages else f'quote-{len(plan.get("quotes") or []):02d}.png'
+    return last == 'quote-00.png' or (Path(folder) / plan.get('template', 'bold') / last).exists()
+
+
+def keep_edits(schedule, edited, original=None):
+    """Carry what a person changed on the preview's review page into a new schedule, post by post. Returns how many posts changed.
+
+    edited is the preview schedule as it is now, original is the same schedule as it was first written. Only fields that
+    differ between the two are carried (all of them when there is no original). A short made in three styles for the
+    final has ids like short-01-energy, so it takes the edits of the preview's short-01 through its group.
+    """
+    was = {p.get('id'): p for p in (original or {}).get('posts', [])}
+    changed = {}
+    for old in edited.get('posts', []):
+        diff = {k: old[k] for k in ('text', 'texts', 'when', 'platforms', 'include') if k in old and (original is None or old.get('id') not in was or old[k] != was[old['id']].get(k))}
+        if diff:
+            changed[old.get('id')] = diff
+    kept = set()
+    for p in schedule['posts']:
+        diff = changed.get(p['id']) or changed.get(p.get('group')) or {}
+        for k, v in diff.items():
+            # Words and platforms are shared by every style of a short. The date and the include switch belong to the scheduled one.
+            if k in ('text', 'platforms') or not p.get('alternate'):
+                p[k] = list(v) if isinstance(v, list) else v
+                kept.add(p.get('group') or p['id'])
+    return len(kept)
+
+
 def auto_cuts(words, duration, pause=1.0):
     """Cuts safe enough to apply without asking: clear restarts, spoken retakes, "um", dead air and long pauses."""
     cuts = [c for c in bad_takes.detect(words, gap=99) if c['confidence'] == 'high']
@@ -125,18 +198,14 @@ def pick_clips(words, count, low=18, high=55):
 
 
 def caption(text, limit=420):
-    """Post text: the opening of what was said, ending on a full sentence."""
-    out = ''
-    for part in re.split(r'(?<=[.!?])\s+', text.strip()):
-        if out and len(out) + len(part) + 1 > limit:
-            break
-        out = (out + ' ' + part).strip()
-    return out
+    """Post text: the opening of what was said, ending on a finished thought. The default for every platform (captions.py writes each one its own)."""
+    return captions.plain(text, limit)
 
 
-def title(text, limit=95):
-    first = re.split(r'(?<=[.!?])\s+', text.strip())[0].rstrip('.')
-    return first if len(first) <= limit else first[:limit].rsplit(' ', 1)[0]
+def title(text, limit=90):
+    """A title from the first sentence, cut to a whole clause when it is too long."""
+    first = captions.sentences(text)
+    return captions.headline(first[0], limit) if first else ''
 
 
 def number(text):
@@ -245,29 +314,49 @@ def shape_files(run, final, props, shapes, name, notes):
     return files
 
 
-def build_schedule(run, shorts, long_video, pack, start, times, timezone, made_with=None, post_all=False):
+def build_schedule(run, shorts, long_video, pack, start, times, timezone, made_with=None, post_all=False, brand=None):
     """Every post with its words, files and date. A short made in three styles gives three posts in one group:
-    the chosen style is scheduled, the other two wait as alternates (include false) unless post_all is set."""
+    the chosen style is scheduled, the other two wait as alternates (include false) unless post_all is set.
+
+    Each post carries "text" (one text for everywhere, the fallback) and "texts" (the words written for each platform
+    by captions.py, from the same sentences). Cover images and story cards are picked up by file name when they exist.
+    """
+    if brand is None:
+        brand = load(ROOT / 'brand.config.json') if (ROOT / 'brand.config.json').exists() else {}
     posts = []
-    def add(kind, name, text, media, platforms, **extra):
-        posts.append({'id': f'{kind}-{name}', 'kind': kind, 'include': True, 'text': text, 'media': media, 'platforms': platforms, **extra})
+    def add(kind, name, text, media, platforms, source=None, hook=None, **extra):
+        video = kind in ('short', 'long')
+        # Written for the platforms it goes to, and for the ones it can be switched to on the review page.
+        also = [] if kind in ('long', 'story') else ['instagram', 'facebook', 'tiktok', 'youtube', 'linkedin', 'pinterest'] if video else ['instagram', 'facebook', 'linkedin', 'google', 'pinterest']
+        texts = captions.for_platforms(source or text, list(dict.fromkeys([*platforms, *also])), kind, brand, hook)
+        posts.append({'id': f'{kind}-{name}', 'kind': kind, 'include': True, 'text': text, 'texts': texts, 'media': media, 'platforms': platforms, **extra})
+    def cover(name):
+        """shorts/short-01-cover.jpg when the cover step made one. A style of a short falls back to the cover of its short."""
+        for n in dict.fromkeys([name, name[:2]]):
+            if (run / 'shorts' / f'short-{n}-cover.jpg').is_file():
+                return {'cover': f'shorts/short-{n}-cover.jpg'}
+        return {}
     cards = pack and run / 'cards' / pack['template']
     quotes = [(i, q) for i, q in enumerate(pack['quotes'], 1)] if pack else []
+    slides = ' '.join(c['text'] for c in pack['carousel']) if pack and pack['carousel'] else ''
+    # A quote card's caption can carry on with what he said next, when that part of the talk is in a short, the full video or the carousel.
+    said = [*(s['text'] for s in shorts), *([long_video['text']] if long_video else []), slides]
+    after = lambda quote: next((t[t.index(quote):] for t in said if quote and quote in t), quote)
     order, queue_s, spare = [], [], []
     if long_video:
-        order.append(('long', '01', caption(long_video['text'], 900), [long_video['file']], ['youtube'], {'title': title(long_video['text']), 'video': 'long', 'seconds': long_video.get('seconds')}))
+        order.append(('long', '01', caption(long_video['text'], 900), [long_video['file']], ['youtube'], {'title': title(long_video['text']), 'video': 'long', 'seconds': long_video.get('seconds'), 'source': long_video['text']}))
     for i, s in enumerate(shorts, 1):
-        common = {'title': title(s['text']), 'video': 'short', 'seconds': round(s['end'] - s['start'], 1)}
+        common = {'title': title(s['text']), 'video': 'short', 'seconds': round(s['end'] - s['start'], 1), 'source': s['text'], 'hook': s.get('hook')}
         if not s.get('variants'):
-            queue_s.append(('short', f'{i:02d}', caption(s['text']), [s['file']], SHORT_ON, {**common, 'files': s.get('files') or {'vertical': s['file']}}))
+            queue_s.append(('short', f'{i:02d}', caption(s['text']), [s['file']], SHORT_ON, {**common, 'files': s.get('files') or {'vertical': s['file']}, **cover(f'{i:02d}')}))
             continue
         for style, v in s['variants'].items():
-            entry = ('short', f'{i:02d}-{style}', caption(s['text']), [v['file']], SHORT_ON, {**common, 'files': v.get('files') or {'vertical': v['file']}, 'variant': style, 'group': f'short-{i:02d}', 'alternate': style != s['variant']})
+            entry = ('short', f'{i:02d}-{style}', caption(s['text']), [v['file']], SHORT_ON, {**common, 'files': v.get('files') or {'vertical': v['file']}, 'variant': style, 'group': f'short-{i:02d}', 'alternate': style != s['variant'], **cover(f'{i:02d}-{style}')})
             (queue_s if style == s['variant'] else spare).append(entry)
-    queue_q = [('quote', f'{i:02d}', q['text'], [(cards / f'quote-{i:02d}.png').relative_to(run).as_posix()], IMAGE_ON, {}) for i, q in quotes]
+    queue_q = [('quote', f'{i:02d}', q['text'], [(cards / f'quote-{i:02d}.png').relative_to(run).as_posix()], IMAGE_ON, {'source': after(q['text']), 'hook': q['text']}) for i, q in quotes]
     if pack and pack['carousel']:
         pages = len(pack['carousel']) + (1 if pack.get('cta') else 0)
-        queue_q.insert(0, ('carousel', '01', caption(' '.join(c['text'] for c in pack['carousel'][:3])), [(cards / f'carousel-{i:02d}.png').relative_to(run).as_posix() for i in range(1, pages + 1)], IMAGE_ON, {}))
+        queue_q.insert(0, ('carousel', '01', caption(' '.join(c['text'] for c in pack['carousel'][:3])), [(cards / f'carousel-{i:02d}.png').relative_to(run).as_posix() for i in range(1, pages + 1)], IMAGE_ON, {'source': slides}))
     # Alternate video and image posts so the feed is not three of the same in a row.
     while queue_s or queue_q:
         if queue_s:
@@ -282,6 +371,15 @@ def build_schedule(run, shorts, long_video, pack, start, times, timezone, made_w
     for (kind, name, text, media, platforms, extra), at in zip(spare, when[len(order):]):
         add(kind, name, text, media, platforms, when=at if post_all else chosen[extra['group']], **extra)
         posts[-1]['include'] = bool(post_all)
+    # Story-size cards, when they were made. Kept out until a person switches them on. Each takes the words and date of the card with its number.
+    by_id = {p['id']: p for p in posts}
+    for f in sorted(cards.glob('story-*.png')) if cards and cards.is_dir() else []:
+        n = re.fullmatch(r'story-(\d+)\.png', f.name)
+        twin = n and (by_id.get(f'quote-{n.group(1)}') or by_id.get('carousel-01') or (posts[0] if posts else None))
+        if twin:
+            line = (captions.sentences(twin['text']) or [twin['text']])[0]
+            add('story', n.group(1), line, [f.relative_to(run).as_posix()], ['instagram', 'facebook'], when=twin['when'])
+            posts[-1]['include'] = False
     return {'approved': False, 'timezone': timezone, 'made_with': made_with or {}, 'note': 'Review every post. Set approved to true only when the words, media and dates are right.', 'posts': posts}
 
 
@@ -320,10 +418,14 @@ def parser():
     p.add_argument('--variations', type=int, choices=[1, 3], default=1, help='3 makes each short in three styles (educational, energy, premium): same cut, same words, about three times the render time. One style is scheduled and the other two wait on the review page. Default: 1')
     p.add_argument('--post-all', action='store_true', help='With --variations 3: schedule all three styles of each short, on different days, and make --shapes for all of them')
     p.add_argument('--skip', nargs='*', default=[], choices=['cuts', 'shorts', 'long', 'cards'], help='Parts to leave out')
+    p.add_argument('--stories', action='store_true', help='Also make each quote card in story size (9:16) for Instagram and Facebook Stories. They are added to the schedule switched off.')
+    p.add_argument('--covers', choices=['on', 'off'], default='on', help='A cover image for each short (shorts/short-01-cover.jpg): its best frame with the hook on it. off leaves the choice of frame to the platform')
     p.add_argument('--start', help='First posting day, YYYY-MM-DD. Default: tomorrow.')
     p.add_argument('--times', nargs='+', help='Posting times each day, 24 hour. Default: 12:15, or the hour your results say works best')
     p.add_argument('--no-learn', action='store_true', help='Ignore learn/learned.json and use the plain defaults')
+    p.add_argument('--preview', action='store_true', help='Quick preview first: same cuts, clips, words and graphics at half size and lower quality, in out/runs/NAME/preview/. One style, no extra shapes, no full video, nothing that can be sent. Run again without --preview for the final version: it keeps the clips and the words and dates you edited')
     p.add_argument('--timezone', default='America/New_York'); p.add_argument('--model', help='Transcription model, passed to transcribe.py')
+    p.add_argument('--brand', metavar='PROFILE', default=os.environ.get('LVVE_BRAND') or None, help='Brand to make this run in: a saved brand id (python scripts/white_label.py --list). Default: the active brand. A run carried on later always goes back to the brand it was started with')
     return p
 
 
@@ -332,6 +434,8 @@ def main(argv=None):
     source = Path(a.video).resolve()
     if not source.is_file():
         raise SystemExit(f'No such file: {a.video}')
+    import white_label  # this run's brand becomes the active brand before anything is made, and is remembered in work/brand.json
+    brand_id = white_label.start_run(a.brand, a.name or source.stem, ROOT)
     name = re.sub(r'[^a-zA-Z0-9_-]+', '-', a.name or source.stem).strip('-').lower() or 'run'
     run, pub = ROOT / 'out' / 'runs' / name, PUBLIC / 'runs' / name
     for d in (run, pub, run / 'work'):
@@ -339,7 +443,11 @@ def main(argv=None):
     work, brand = run / 'work', ROOT / 'brand.config.json'
     model = ['--model', a.model] if a.model else []
     cores = render_threads()
-    vocabulary = (load(brand).get('vocabulary') or {}) if brand.exists() else {}
+    # --preview: this run's own options (before saved and learned choices fill the gaps) and the folder every preview file goes in.
+    again, pre, later = rerun_args(a, name), run / 'preview', list(a.shapes)
+    if a.preview:
+        a.shapes = []  # extra shapes wait for the final version
+    vocabulary =(load(brand).get('vocabulary') or {}) if brand.exists() else {}
     browser = ['--browser-executable=' + os.environ['REMOTION_BROWSER_EXECUTABLE']] if os.environ.get('REMOTION_BROWSER_EXECUTABLE') else []
     report = {'source': source.name, 'notes': []}
     # Defaults come from your own results when there are enough of them (see learn.py). Anything you pass wins.
@@ -351,6 +459,8 @@ def main(argv=None):
     if a.variations == 3:
         chosen['variant'], chosen['variant_why'] = pick_variant(saved, use, advised)
         why = why + chosen['variant_why']
+    if brand_id:
+        chosen['brand'] = brand_id
     save(work / 'choices.json', chosen)
     report['learned'] = why
     say = lambda msg: print(f'[{name}] {msg}', flush=True)
@@ -404,38 +514,60 @@ def main(argv=None):
         if not clips:
             report['notes'].append('No section stood on its own well enough for a short. Pick one by hand with clip_candidates.py.')
         styles = list(variant_names('x', a.variations))
+        if a.preview:
+            styles = [chosen.get('variant') if a.variations == 3 else None]  # the other two styles wait for the final version
         for i, c in enumerate(clips, 1):
             tag = f'short-{i:02d}'
             names = variant_names(tag, a.variations)
             finals = {s: run / 'shorts' / f'{n}-instagram.mp4' for s, n in names.items()}
+            if a.preview:  # one style, one small file, in the preview folder
+                names = {s: names[s] for s in styles}
+                finals = {s: pre / 'shorts' / f'{n}.mp4' for s, n in names.items()}
             start, end = max(0, c['start'] - 0.12), min(duration, c['end'] + 0.35)
             part = [{**w, 'start': round(w['start'] - start, 3), 'end': round(w['end'] - start, 3)} for w in words if w['start'] >= c['start'] - 0.01 and w['end'] <= c['end'] + 0.01]
-            if not all(f.exists() for f in finals.values()):
+            # The clip, its framing and its graphics are kept from an earlier go (a preview, or a run that stopped) when
+            # nothing they were made from has changed. A new pick in clips.json or a new option makes them again.
+            clip, made, stamp = pub / f'{tag}.mp4', made_from(c, part, a, brand), work / f'{tag}-made.json'
+            before = load(stamp) if stamp.exists() else {}
+            ready = {**before, 'centered': 0} == {**made, 'centered': 0} and clip.exists() and (work / f'{tag}-base.json').exists()
+            if not all(f.exists() for f in finals.values()) or (a.preview and not ready):
                 say(f'Short {i} of {len(clips)}: "{c["opening"]["text"][:60]}"')
-                clip = pub / f'{tag}.mp4'
-                sh('ffmpeg', '-v', 'error', '-y', '-ss', start, '-i', edited, '-t', end - start, '-c:v', 'libx264', '-crf', '17', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '256k', clip)
-                save(work / f'{tag}.json', {'words': part})
-                focus = []
-                try:
-                    py('track_speaker.py', clip, work / f'{tag}-focus.json', '--interval', '0.5'); focus = ['--focus', work / f'{tag}-focus.json']
-                except subprocess.CalledProcessError:
+                if not ready:
+                    sh('ffmpeg', '-v', 'error', '-y', '-ss', start, '-i', edited, '-t', end - start, '-c:v', 'libx264', '-crf', '17', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '256k', clip)
+                    save(work / f'{tag}.json', {'words': part})
+                    focus = []
+                    try:
+                        py('track_speaker.py', clip, work / f'{tag}-focus.json', '--interval', '0.5'); focus = ['--focus', work / f'{tag}-focus.json']
+                    except subprocess.CalledProcessError:
+                        pass
+                    py('prepare_short.py', clip, work / f'{tag}.json', brand, work / f'{tag}-base.json', '--layout', 'split' if a.style == 'split' else 'full', *focus)
+                    for old in (pre / 'shorts').glob(f'{tag}*.mp4'):
+                        old.unlink()  # a preview of the clip as it was before
+                    before = {**made, 'centered': not focus}
+                    save(stamp, before)
+                if before.get('centered'):
                     report['notes'].append(f'{tag}: no face was found, so the picture is centered. Check the framing.')
-                py('prepare_short.py', clip, work / f'{tag}.json', brand, work / f'{tag}-base.json', '--layout', 'split' if a.style == 'split' else 'full', *focus)
                 planned = {}
                 for s, n in names.items():
                     if finals[s].exists():
                         continue  # made before a stop
                     # Every style gets the same hook and overlays. Only educational keeps the split panel, as its preset does.
                     kind = 'split' if a.style == 'split' and s in (None, 'educational') else 'overlay'
-                    if kind not in planned:
-                        left = []
-                        planned[kind] = short_props(load(work / f'{tag}-base.json'), part, a.speaker, kind, a.overlays, vocabulary, clip, left)
-                        if kind == 'overlay' or not s:
-                            save(work / f'{tag}-overlays.json', overlay_note(tag, planned[kind], left))
-                    save(work / f'{n}-props.json', variants.preset(planned[kind], s) if s else planned[kind])
+                    # Saved props are used again, so the final shows what the preview showed and edits made by hand stay.
+                    if not (ready and (work / f'{n}-props.json').exists()):
+                        if kind not in planned:
+                            left = []
+                            planned[kind] = short_props(load(work / f'{tag}-base.json'), part, a.speaker, kind, a.overlays, vocabulary, clip, left)
+                            if kind == 'overlay' or not s:
+                                save(work / f'{tag}-overlays.json', overlay_note(tag, planned[kind], left))
+                        save(work / f'{n}-props.json', variants.preset(planned[kind], s) if s else planned[kind])
                     if s:
                         say(f'Short {i} of {len(clips)}, {s} style')
-                    sh('npx', 'remotion', 'render', 'src/index.tsx', 'Short', work / f'{n}.mp4', f'--props={work / f"{n}-props.json"}', '--crf=17', f'--concurrency={cores}', '--overwrite', '--log=error', *browser)
+                    sh(*render_command('Short', work / f'{n}.mp4', work / f'{n}-props.json', 17, cores, browser, a.preview))
+                    if a.preview:  # the small file is the preview. No copy per platform
+                        finals[s].parent.mkdir(parents=True, exist_ok=True)
+                        shutil.move(str(work / f'{n}.mp4'), finals[s])
+                        continue
                     shutil.rmtree(work / f'{n}-upload', ignore_errors=True)
                     py('export_platforms.py', work / f'{n}.mp4', work / f'{n}-upload')
                     (run / 'shorts').mkdir(exist_ok=True)
@@ -450,20 +582,31 @@ def main(argv=None):
             files = {s: shape_files(run, finals[s], work / f'{names[s]}-props.json', a.shapes if a.post_all or s == pick else [], names[s], report['notes']) for s in styles}
             if a.shapes and any(len(f) > 1 for f in files.values()):
                 report.setdefault('shapes', {})[tag] = files[pick]
+            # A cover for the grid and the thumbnail: the best frame of this short with its hook on it. Every style shares it.
+            shown = run / 'shorts' / f'{tag}-cover.jpg'
+            if a.covers == 'on' and (pub / f'{tag}.mp4').exists() and not (shown.exists() and shown.stat().st_mtime >= (pub / f'{tag}.mp4').stat().st_mtime):  # a clip cut again gets a new cover
+                import cover
+                drawn = next((load(f) for f in (work / f'{n}-props.json' for n in names.values()) if f.exists()), {})
+                try:
+                    cover.make(pub / f'{tag}.mp4', part, 0, end - start, (drawn.get('hook') or {}).get('text') or c['opening']['text'], run / 'shorts' / f'{tag}-cover.jpg',
+                               drawn.get('brand') or brand, [n for n in names.values() if n != tag], drawn.get('focus'), report['notes'])
+                except subprocess.CalledProcessError:
+                    report['notes'].append(f'{tag}: the cover could not be drawn, so the platform will pick a frame.')
             short = {'file': files[pick]['vertical'], 'files': files[pick], 'text': ' '.join(w['text'] for w in part), 'start': c['start'], 'end': c['end'], 'hook_score': c['opening']['score']}
-            if a.variations == 3:
+            if a.variations == 3 and not a.preview:
                 short.update(variant=pick, variants={s: {'file': files[s]['vertical'], 'files': files[s]} for s in styles})
             shorts.append(short)
 
     # 5. Full video
     long_video = None
-    if 'long' not in a.skip and info['width'] > info['height'] and duration >= 90:
+    wants_long = 'long' not in a.skip and info['width'] > info['height'] and duration >= 90
+    if wants_long and not a.preview:  # the slowest step waits for the final version
         final = run / 'long' / f'{name}.mp4'
         if not final.exists():
             say('Full video with graphics (the slowest step)')
             py('prepare_long.py', edited, edited_words, brand, work / 'long-base.json')
             save(work / 'long-props.json', long_props(load(work / 'long-base.json'), words, a.speaker))
-            sh('npx', 'remotion', 'render', 'src/index.tsx', 'LongHD', work / 'long.mp4', f'--props={work / "long-props.json"}', '--crf=18', f'--concurrency={cores}', '--overwrite', '--log=error', *browser)
+            sh(*render_command('LongHD', work / 'long.mp4', work / 'long-props.json', 18, cores, browser))
             final.parent.mkdir(exist_ok=True)
             sh('ffmpeg', '-v', 'error', '-y', '-i', work / 'long.mp4', '-c:v', 'libx264', '-preset', 'medium', '-b:v', '8M', '-maxrate', '10M', '-bufsize', '16M', '-pix_fmt', 'yuv420p',
                '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', final)
@@ -473,28 +616,63 @@ def main(argv=None):
     # 6. Quote cards and a carousel
     pack = None
     if 'cards' not in a.skip:
-        if not (run / 'cards' / 'plan.json').exists():
+        cards = (pre if a.preview else run) / 'cards'
+        if a.preview:
+            os.environ['LVVE_CARD_SCALE'] = PREVIEW['cards']  # read by cards.mjs when it supports it. Ignored otherwise
+        if not a.preview and not (cards / 'plan.json').exists() and (pre / 'cards' / 'plan.json').exists():
+            cards.mkdir(parents=True, exist_ok=True)
+            shutil.copy(pre / 'cards' / 'plan.json', cards / 'plan.json')  # the quotes and pages you saw in the preview
+        if (cards / 'plan.json').exists() and not cards_drawn(cards):
+            # The plan is there but the pictures are not: it came from the preview, or the last go stopped before they were drawn.
+            say('Quote cards and carousel')
+            try:
+                py('content_pack.py', edited, edited_words, cards, '--check', '--template', a.template, *(['--stories'] if a.stories else []))
+            except subprocess.CalledProcessError:
+                report['notes'].append(f'The cards could not be drawn from {(cards / "plan.json").relative_to(run)}. Fix the plan, or delete it and run again.')
+        if not (cards / 'plan.json').exists():
             say('Quote cards and carousel')
             best = shorts and max(shorts, key=lambda s: s['hook_score'])
             section = ['--section', best['start'] - 0.05, best['end'] + 0.05] if best and 3 <= len(sentences([w for w in words if best['start'] - 0.01 <= w['start'] and w['end'] <= best['end'] + 0.01])) <= 8 else []
             try:
-                py('content_pack.py', edited, edited_words, run / 'cards', '--speaker', a.speaker, '--template', a.template, *section)
+                py('content_pack.py', edited, edited_words, cards, '--speaker', a.speaker, '--template', a.template, *section, *(['--stories'] if a.stories else []))
             except subprocess.CalledProcessError:
                 report['notes'].append('Cards were not made. Run content_pack.py with --section to choose the part to use.')
-        if (run / 'cards' / 'plan.json').exists():
-            pack = load(run / 'cards' / 'plan.json')
+        os.environ.pop('LVVE_CARD_SCALE', None)
+        if (cards / 'plan.json').exists():
+            pack = load(cards / 'plan.json')
 
     # 7. Captions, dates and the review page
     start = datetime.date.fromisoformat(a.start) if a.start else datetime.date.today() + datetime.timedelta(days=1)
-    if (run / 'schedule.json').exists() and load(run / 'schedule.json').get('approved'):
-        schedule = load(run / 'schedule.json')
+    old = load(run / 'schedule.json') if (run / 'schedule.json').exists() else {}
+    keep_page = bool(a.preview and old and not old.get('preview'))  # a preview never writes over a final schedule or its review page
+    if old.get('approved') and not old.get('preview') and not a.preview:
+        schedule = old
         say('schedule.json is already approved, so it was left as it is')
     else:
-        schedule = build_schedule(run, shorts, long_video, pack, start, a.times, a.timezone, {'template': pack['template'] if pack else a.template, 'style': a.style, **({'variations': 3} if a.variations == 3 else {})}, a.post_all)
-        save(run / 'schedule.json', schedule)
-    review_page(run, schedule, report)
-    save(work / 'report.json', report)
-    say(f'Done: {len(shorts)} shorts, {"1 full video, " if long_video else ""}{len(pack["quotes"]) if pack else 0} quote cards, {"1 carousel, " if pack else ""}{sum(p.get("include") is not False for p in schedule["posts"])} posts planned.')
+        schedule = build_schedule(run, shorts, long_video, pack, start, a.times, a.timezone, {'template': pack['template'] if pack else a.template, 'style': a.style, **({'brand': brand_id} if brand_id else {}), **({'variations': 3} if a.variations == 3 else {})}, a.post_all)
+        first = load(pre / 'schedule.json') if (pre / 'schedule.json').exists() else None  # the preview as it was first written
+        if a.preview:
+            schedule = into_preview(schedule)
+            wait = ['a full-quality copy of each short for every platform'] + (['the other two styles of each short'] if a.variations == 3 else []) + ([f'the {", ".join(later)} shape(s)'] if later else []) \
+                + (['the full video'] if wants_long else []) + (['full-size cards'] if pack else [])
+            report['notes'][:0] = ['Quick preview: every video is half size and lower quality on purpose. Check the clips, the words and the graphics.',
+                                   'Will be made in the final version: ' + '; '.join(wait) + '.',
+                                   'To make the final version, run the same command without --preview (in the app: Make the final version). It keeps these clips and graphics, and the words and dates you save here.']
+            pre.mkdir(exist_ok=True)
+            save(pre / 'schedule.json', schedule)
+            save(pre / 'options.json', {'video': str(source), 'args': again})
+        if old.get('preview'):
+            kept = keep_edits(schedule, old, first)
+            if kept:
+                report['notes'].append(f'{kept} post(s) keep the words, dates or platforms you changed on the preview.')
+        if not keep_page:
+            save(run / 'schedule.json', schedule)
+    if keep_page:
+        say('This run already has its final version, so its schedule and review page were left as they are. The preview clips are in preview/shorts.')
+    else:
+        review_page(run, schedule, report)
+    save((pre if a.preview else work) / 'report.json', report)
+    say(f'Done: {"quick preview of " if a.preview else ""}{len(shorts)} shorts, {"1 full video, " if long_video else ""}{len(pack["quotes"]) if pack else 0} quote cards, {"1 carousel, " if pack else ""}{sum(p.get("include") is not False for p in schedule["posts"])} posts planned.')
     say(f'Open {(run / "index.html").relative_to(ROOT)} to review. Nothing has been posted.')
     for n in report['notes']:
         say('Note: ' + n)

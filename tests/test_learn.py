@@ -173,5 +173,69 @@ class Learn(unittest.TestCase):
         self.assertIn('five', drops[0]['said'])
 
 
+
+class PerBrand(unittest.TestCase):
+    """One client's results never set another client's defaults."""
+    def setUp(self):
+        import white_label
+        self.wl = white_label
+        self.old = learn.HOME, learn.BRAND, learn.BRAND_ROOT
+        self.root = Path(tempfile.mkdtemp())
+        learn.HOME = self.root / 'learn'
+        (self.root / 'profiles').mkdir()
+        (self.root / 'brand.config.json').write_text(json.dumps({'id': 'first', 'name': 'First Co', 'colors': {'background': '#111827', 'foreground': '#ffffff', 'accent': '#F97316', 'muted': '#9aa7bd'}, 'fonts': {'heading': 'Inter'}}))
+        white_label.save_brand({'name': 'Acme Roofing', 'accent': '#22D3EE'}, self.root)
+        learn.use_brand(None, self.root)
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+        learn.HOME = self.old[0]
+        learn.use_brand(self.old[1], self.old[2])
+
+    def fill(self, winner, loser, runs=8):
+        for r in range(runs):
+            for pid, look, views in (('q1', winner, 900), ('q2', loser, 500)):
+                learn.append('posts.jsonl', [post(f'r{r}', pid, look)])
+                learn.append('results.jsonl', [learn.clean(dict(run=f'r{r}', post=pid, platform='instagram', views=views + r, likes=views // 20, comments=2, shares=3))])
+
+    def test_old_results_are_the_first_brands_and_another_brand_starts_empty(self):
+        self.fill('frame', 'bold')  # recorded before there was a second brand: directly in learn/
+        self.assertTrue((learn.HOME / 'posts.jsonl').is_file())
+        self.assertEqual(learn.learn()['picks']['look']['value'], 'frame')
+        self.assertEqual(learn.advice({'look': ['bold', 'frame']}, 0)[0], {'look': 'frame'})
+        learn.use_brand('acme-roofing', self.root)
+        self.assertEqual((learn.home(), learn.rows('posts.jsonl')), (learn.HOME / 'brands' / 'acme-roofing', []))
+        self.assertEqual(learn.advice({'look': ['bold', 'frame']}, 0), ({}, []), "the first brand's winner is not this brand's default")
+        self.fill('bold', 'frame')
+        self.assertEqual(learn.learn()['picks']['look']['value'], 'bold')
+        self.assertEqual(learn.advice({'look': ['bold', 'frame']}, 0)[0], {'look': 'bold'})
+        learn.use_brand(None, self.root)
+        self.assertEqual(learn.advice({'look': ['bold', 'frame']}, 0)[0], {'look': 'frame'})  # and the first brand's are as they were
+        self.assertEqual(len(learn.rows('posts.jsonl')), 16)
+
+    def test_old_results_stay_with_the_first_brand_after_another_becomes_active(self):
+        self.fill('frame', 'bold', runs=2)
+        self.wl.switch('acme-roofing', self.root)  # now the active brand is another one
+        self.assertEqual((self.wl.owner(self.root), learn.home(), learn.rows('posts.jsonl')), ('first', learn.HOME / 'brands' / 'acme-roofing', []))
+        self.assertEqual((learn.home('first'), len(learn.rows('posts.jsonl', 'first'))), (learn.HOME, 4))
+
+    def test_a_runs_posts_are_recorded_under_the_brand_it_was_made_for(self):
+        run = self.root / 'out' / 'runs' / 'roof'
+        (run / 'work').mkdir(parents=True)
+        (run / 'work' / 'brand.json').write_text(json.dumps({'id': 'acme-roofing'}))
+        (run / 'schedule.json').write_text(json.dumps({'made_with': {}, 'posts': [{'id': 'quote-01', 'kind': 'quote', 'text': 'Track every call you get.', 'platforms': ['instagram'], 'when': '2031-01-08T12:15'}]}))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(len(learn.log(run)), 1)  # the first brand is the active one, but the run is Acme's
+        self.assertEqual([p['run'] for p in learn.rows('posts.jsonl', 'acme-roofing')], ['roof'])
+        self.assertFalse((learn.HOME / 'posts.jsonl').exists())
+
+    def test_the_brand_can_come_from_the_command_line_or_the_app(self):
+        for env, args, want in (({'LVVE_BRAND': 'acme-roofing'}, [], 'brands/acme-roofing'), ({}, ['--brand', 'acme-roofing'], 'brands/acme-roofing'), ({}, [], '.')):
+            code = "import sys, learn\ntry:\n    learn.main(sys.argv[1:])\nexcept SystemExit:\n    pass\nprint(learn.home().relative_to(learn.HOME).as_posix())"
+            out = subprocess.run([sys.executable, '-c', code, *args, 'report'], cwd=ROOT / 'scripts', capture_output=True, text=True,
+                                 env={**{k: v for k, v in os.environ.items() if k != 'LVVE_BRAND'}, 'LEARN_HOME': str(self.root / 'elsewhere'), **env})
+            self.assertEqual(out.stdout.strip().splitlines()[-1], want, out.stderr)
+
+
 if __name__ == '__main__':
     unittest.main()

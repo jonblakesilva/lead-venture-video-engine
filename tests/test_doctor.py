@@ -51,5 +51,32 @@ class Doctor(unittest.TestCase):
             self.assertTrue(by[name]['ok'], name)
 
 
+class DoctorBrandsAndYoutube(unittest.TestCase):
+    def setUp(self):
+        isolate(self)
+
+    def test_youtube_key_is_an_optional_extra_and_never_shown(self):
+        root = Path(tempfile.mkdtemp())
+        by = {r['name']: r for r in doctor.checks(root, {})}
+        row = by['YouTube numbers without an export file']
+        self.assertEqual((row['ok'], row['needed'], row['group']), (False, False, 'Extras'))
+        self.assertIn('connection.py youtube', row['fix'])
+        rows = doctor.checks(root, {'YOUTUBE_API_KEY': 'AIzaSecretKey000000000000'})
+        by = {r['name']: r for r in rows}
+        self.assertEqual((by['YouTube numbers without an export file']['ok'], by['YouTube numbers without an export file']['note']), (True, 'key from your environment'))
+        self.assertNotIn('AIzaSecretKey', json.dumps(rows))
+
+    def test_accounts_and_connection_are_the_active_brands_own(self):
+        root = Path(tempfile.mkdtemp())
+        (root / 'brand.config.json').write_text(json.dumps({'id': 'acme', 'name': 'Acme'}))
+        (root / 'social.accounts.json').write_text(json.dumps({'other': {'instagram': 'ig-other'}}))  # only another brand has accounts
+        connection.save(token=KEY, location='loc-other', brand='other', owner='acme')
+        by = {r['name']: r for r in doctor.checks(root, {})}
+        self.assertFalse(by['Accounts chosen']['ok'])
+        self.assertFalse(by['HIGHLEVEL_TOKEN is set']['ok'])
+        (root / 'social.accounts.json').write_text(json.dumps({'other': {'instagram': 'ig-other'}, 'acme': {'instagram': 'ig-acme'}}))
+        self.assertTrue({r['name']: r for r in doctor.checks(root, {})}['Accounts chosen']['ok'])
+
+
 if __name__ == '__main__':
     unittest.main()

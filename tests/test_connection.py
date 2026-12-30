@@ -43,6 +43,70 @@ class FakeKeyring:
         del self.items[(service, name)]
 
 
+class OnePerBrand(unittest.TestCase):
+    """Each client is its own sub-account: its key and Location ID must never serve another brand."""
+    def setUp(self):
+        self.folder = isolate(self)
+
+    def test_each_brand_reads_only_its_own_connection(self):
+        connection.save(token=KEY, location='loc-first', user='user-first', brand='first', owner='first')  # saved before brands: stays at the top level
+        connection.save(token='key-for-acme-0002', location='loc-acme', user='user-acme', name='Acme', brand='acme', owner='first')
+        saved = json.loads((self.folder / 'connection.json').read_text())
+        self.assertEqual((saved['location'], saved['brands']['acme']['location']), ('loc-first', 'loc-acme'))
+        first, acme, none = (connection.load({}, b, 'first') for b in ('first', 'acme', 'maple'))
+        self.assertEqual((first['token'], first['location'], first['brand']), (KEY, 'loc-first', 'first'))
+        self.assertEqual((acme['token'], acme['location'], acme['user'], acme['name'], acme['brand']), ('key-for-acme-0002', 'loc-acme', 'user-acme', 'Acme', 'acme'))
+        self.assertEqual((none['token'], none['location'], none['user'], none['brand']), ('', '', '', ''))  # a brand with nothing saved gets nothing, not a neighbour's key
+        self.assertEqual(connection.env_for_subprocess({}, 'acme', 'first'),
+                         {'HIGHLEVEL_TOKEN': 'key-for-acme-0002', 'HIGHLEVEL_LOCATION_ID': 'loc-acme', 'HIGHLEVEL_USER_ID': 'user-acme', 'LVVE_CONNECTION_BRAND': 'acme'})
+        self.assertEqual(connection.env_for_subprocess({}, 'maple', 'first'), {})
+
+    def test_the_environment_wins_for_every_brand(self):
+        connection.save(token='key-for-acme-0002', location='loc-acme', user='user-acme', brand='acme', owner='first')
+        got = connection.load({'HIGHLEVEL_TOKEN': 'env-token-0000', 'HIGHLEVEL_LOCATION_ID': 'loc-env', 'HIGHLEVEL_USER_ID': 'user-env'}, 'acme', 'first')
+        self.assertEqual((got['token'], got['location'], got['user'], got['brand']), ('env-token-0000', 'loc-env', 'user-env', ''))
+        env = connection.env_for_subprocess({'HIGHLEVEL_TOKEN': 'env-token-0000', 'HIGHLEVEL_LOCATION_ID': 'loc-env', 'HIGHLEVEL_USER_ID': 'user-env'}, 'maple', 'first')
+        self.assertNotIn('LVVE_CONNECTION_BRAND', env)
+
+    def test_forgetting_one_brand_keeps_the_others(self):
+        connection.save(token=KEY, location='loc-first', brand='first', owner='first')
+        connection.save(token='key-for-acme-0002', location='loc-acme', brand='acme', owner='first')
+        connection.forget('acme', 'first')
+        self.assertEqual(connection.load({}, 'acme', 'first')['token'], '')
+        self.assertEqual(connection.load({}, 'first', 'first')['token'], KEY)
+        connection.forget('first', 'first')
+        self.assertFalse((self.folder / 'connection.json').exists())  # nothing left, so the file goes
+
+    def test_a_keychain_keeps_one_item_per_brand(self):
+        ring = FakeKeyring()
+        with mock.patch.dict(sys.modules, {'keyring': ring}):
+            connection.save(token=KEY, location='loc-first', brand='first', owner='first')
+            connection.save(token='key-for-acme-0002', location='loc-acme', brand='acme', owner='first')
+            self.assertEqual(sorted(name for _, name in ring.items), ['planner-key', 'planner-key:acme'])
+            self.assertNotIn('key-for-acme-0002', (self.folder / 'connection.json').read_text())
+            self.assertEqual((connection.load({}, 'acme', 'first')['token'], connection.load({}, 'first', 'first')['token']), ('key-for-acme-0002', KEY))
+
+    def test_youtube_key_is_kept_like_the_planner_key_and_the_environment_wins(self):
+        self.assertEqual(connection.youtube_key({}), {'key': '', 'source': None})
+        self.assertEqual(connection.save_youtube_key('AIzaStandInKey0000000000000000'), 'file')
+        self.assertEqual(connection.youtube_key({}), {'key': 'AIzaStandInKey0000000000000000', 'source': 'file'})
+        self.assertEqual(connection.youtube_key({'YOUTUBE_API_KEY': 'env-key'}), {'key': 'env-key', 'source': 'environment'})
+        if os.name == 'posix':
+            self.assertEqual(stat.S_IMODE((self.folder / 'connection.json').stat().st_mode), 0o600)
+        connection.save(token=KEY, location='loc-first', brand='first', owner='first')  # saving the planner key keeps the YouTube one
+        self.assertEqual(connection.youtube_key({})['key'], 'AIzaStandInKey0000000000000000')
+        connection.save_youtube_channel('@acme', 'acme'); connection.save_youtube_channel('@first', 'first')
+        self.assertEqual((connection.youtube_channel('acme'), connection.youtube_channel('first'), connection.youtube_channel('maple')), ('@acme', '@first', ''))
+        self.assertNotIn('AIzaStandInKey', '\n'.join(connection.status_lines({}, 'first')))
+        ring = FakeKeyring()
+        with mock.patch.dict(sys.modules, {'keyring': ring}):
+            self.assertEqual(connection.save_youtube_key('AIzaStandInKey1111111111111111'), 'keychain')
+            self.assertNotIn('AIzaStandInKey', (self.folder / 'connection.json').read_text())
+            self.assertEqual(connection.youtube_key({}), {'key': 'AIzaStandInKey1111111111111111', 'source': 'keychain'})
+            connection.save_youtube_key('')
+            self.assertEqual(connection.youtube_key({})['key'], '')
+
+
 class SavedInAFile(unittest.TestCase):
     def setUp(self):
         self.folder = isolate(self)
@@ -106,6 +170,8 @@ class SavedInAFile(unittest.TestCase):
         connection.save(token=KEY, location='loc-saved', user='user-saved')
         base = {'PATH': '/bin', 'HIGHLEVEL_LOCATION_ID': 'loc-env'}
         env = connection.env_for_subprocess(base)
+        whose = env.pop('LVVE_CONNECTION_BRAND')  # says whose saved connection was handed over, so the sender can refuse a mix-up
+        self.assertEqual(whose, connection.load({})['brand'])
         self.assertEqual(env, {'PATH': '/bin', 'HIGHLEVEL_TOKEN': KEY, 'HIGHLEVEL_LOCATION_ID': 'loc-env', 'HIGHLEVEL_USER_ID': 'user-saved'})
         self.assertEqual(base, {'PATH': '/bin', 'HIGHLEVEL_LOCATION_ID': 'loc-env'})  # the caller's own is not changed
         connection.forget()

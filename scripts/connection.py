@@ -13,10 +13,18 @@ Where a saved connection lives, always outside this project folder:
 
 The key is never printed, logged or written inside the project folder.
 
+More than one brand (clients): each brand has its own saved connection, because each client is its own
+sub-account with its own key and Location ID. Add --brand ID to any command below. Without it the active
+brand is meant. Values set in the environment still win, and they apply to every brand.
+
+The same file also keeps the optional YouTube key used to read your public video numbers
+(scripts/results_youtube.py; YOUTUBE_API_KEY in the environment wins) and each brand's channel.
+
 Usage:
-  python scripts/connection.py status   which values are set, and where each one comes from
-  python scripts/connection.py set      type the key (hidden) and the Location ID
-  python scripts/connection.py forget   remove the saved connection
+  python scripts/connection.py status [--brand ID]   which values are set, and where each one comes from
+  python scripts/connection.py set [--brand ID]      type the key (hidden) and the Location ID
+  python scripts/connection.py forget [--brand ID]   remove that brand's saved connection
+  python scripts/connection.py youtube               type the YouTube key (hidden)
 """
 import argparse, json, os, sys
 from pathlib import Path
@@ -25,6 +33,8 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = 'lead-venture-video-engine'
 NAMES = {'token': 'HIGHLEVEL_TOKEN', 'location': 'HIGHLEVEL_LOCATION_ID', 'user': 'HIGHLEVEL_USER_ID'}
 KEYCHAIN_ITEM = 'planner-key'
+YOUTUBE_ENV, YOUTUBE_ITEM = 'YOUTUBE_API_KEY', 'youtube-key'
+OWN = ('token', 'token_in', 'location', 'user', 'name', 'user_name')  # what one brand's saved connection holds
 WHERE = {'environment': 'your environment', 'keychain': 'your system keychain', 'file': 'a private file on this computer'}
 
 
@@ -69,7 +79,40 @@ def _read():
         saved = json.loads(config_file().read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return {}
-    return {k: v for k, v in saved.items() if isinstance(v, str)} if isinstance(saved, dict) else {}
+    if not isinstance(saved, dict):
+        return {}
+    strings = lambda d: {k: v for k, v in d.items() if isinstance(k, str) and isinstance(v, str)}
+    out = strings(saved)
+    if isinstance(saved.get('brands'), dict):  # one saved connection per brand, each the same shape as the top level
+        out['brands'] = {b: strings(v) for b, v in saved['brands'].items() if isinstance(b, str) and isinstance(v, dict)}
+    if isinstance(saved.get('youtube_channels'), dict):
+        out['youtube_channels'] = strings(saved['youtube_channels'])
+    return out
+
+
+def _who(brand, owner):
+    """(brand, owner) with the gaps filled in: the active brand, and the brand that owns a connection saved without one."""
+    if brand is None or owner is None:
+        try:
+            import white_label
+            brand = white_label.active_id() if brand is None else brand
+            owner = white_label.owner() if owner is None else owner
+        except Exception:
+            brand, owner = brand or '', owner if owner is not None else (brand or '')
+    return brand, owner
+
+
+def _slot(data, brand, owner, make=False):
+    """(where this brand's saved connection is kept inside the file, its keychain item). A connection saved before
+    brands were kept apart sits at the top level and belongs to `owner` alone."""
+    brands = data.get('brands') or {}
+    if brand in brands:
+        return brands[brand], f'{KEYCHAIN_ITEM}:{brand}'
+    if brand == owner:
+        return data, KEYCHAIN_ITEM
+    if make:
+        return data.setdefault('brands', {}).setdefault(brand, {}), f'{KEYCHAIN_ITEM}:{brand}'
+    return {}, f'{KEYCHAIN_ITEM}:{brand}'
 
 
 def _write(data):
@@ -94,10 +137,14 @@ def _write(data):
     os.replace(tmp, target)
 
 
-def load(environ=None):
-    """{'token', 'location', 'user', 'source': {each: 'environment' | 'keychain' | 'file' | None}, 'name', 'user_name'}."""
+def load(environ=None, brand=None, owner=None):
+    """{'token', 'location', 'user', 'source': {each: 'environment' | 'keychain' | 'file' | None}, 'name', 'user_name', 'brand'}.
+
+    brand: whose connection (default: the active brand). Only that brand's saved connection is ever read, never
+    another brand's. 'brand' in the answer is the brand whose saved connection supplied a value, '' when none did."""
     environ = os.environ if environ is None else environ
-    saved = _read()
+    brand, owner = _who(brand, owner)
+    saved, item = _slot(_read(), brand, owner)
     out = {'source': {}, 'name': saved.get('name', ''), 'user_name': saved.get('user_name', '')}
     for key, name in NAMES.items():
         value = str(environ.get(name, '') or '').strip()
@@ -108,26 +155,31 @@ def load(environ=None):
             if saved.get('token_in') == 'keychain':
                 ring = _keyring()
                 try:
-                    value = (ring.get_password(APP, KEYCHAIN_ITEM) or '').strip() if ring else ''
+                    value = (ring.get_password(APP, item) or '').strip() if ring else ''
                 except Exception:
                     value = ''
                 source = 'keychain' if value else None
             elif saved.get('token', '').strip():
                 value, source = saved['token'].strip(), 'file'
         out[key], out['source'][key] = value, source
+    out['brand'] = brand if any(v in ('keychain', 'file') for v in out['source'].values()) else ''
     return out
 
 
-def save(token=None, location=None, user=None, name=None, user_name=None):
-    """Save what is given and keep the rest. None keeps a value, '' clears it. Returns where the key is kept."""
-    data = _read()
+def save(token=None, location=None, user=None, name=None, user_name=None, brand=None, owner=None):
+    """Save what is given and keep the rest. None keeps a value, '' clears it. Returns where the key is kept.
+
+    brand: whose connection this is (default: the active brand). Other brands' connections are not touched."""
+    whole = _read()
+    brand, owner = _who(brand, owner)
+    data, item = _slot(whole, brand, owner, make=True)
     if token is not None:
         token = str(token).strip()
         ring = _keyring()
         kept = False
         if ring and token:
             try:
-                ring.set_password(APP, KEYCHAIN_ITEM, token)
+                ring.set_password(APP, item, token)
                 kept = True
             except Exception:
                 kept = False
@@ -137,7 +189,7 @@ def save(token=None, location=None, user=None, name=None, user_name=None):
         else:
             if data.get('token_in') == 'keychain' and ring:
                 try:
-                    ring.delete_password(APP, KEYCHAIN_ITEM)
+                    ring.delete_password(APP, item)
                 except Exception:
                     pass
             data['token'], data['token_in'] = token, 'file'
@@ -148,38 +200,112 @@ def save(token=None, location=None, user=None, name=None, user_name=None):
             data[key] = str(value).strip()
             if not data[key]:
                 data.pop(key)
-    _write(data)
+    _write(whole)
     return data.get('token_in')
 
 
-def forget():
-    """Remove the saved connection: the key from the keychain and the private file. Environment values are not touched."""
+def forget(brand=None, owner=None):
+    """Remove one brand's saved connection (default: the active brand): its key from the keychain and its part of the
+    private file. Other brands and environment values are not touched. The file goes when nothing is left in it."""
+    whole = _read()
+    brand, owner = _who(brand, owner)
+    data, item = _slot(whole, brand, owner)
     ring = _keyring()
     if ring:
         try:
-            ring.delete_password(APP, KEYCHAIN_ITEM)
+            ring.delete_password(APP, item)
         except Exception:
             pass
-    for f in (config_file(), config_dir() / 'connection.json.tmp'):
-        f.unlink(missing_ok=True)
+    for key in OWN:
+        data.pop(key, None)
+    whole['brands'] = {b: v for b, v in (whole.get('brands') or {}).items() if v}
+    if not whole['brands']:
+        whole.pop('brands')
+    (config_dir() / 'connection.json.tmp').unlink(missing_ok=True)
+    if whole:
+        _write(whole)
+        return
+    config_file().unlink(missing_ok=True)
     try:
         config_dir().rmdir()  # only when nothing else is in it
     except OSError:
         pass
 
 
-def env_for_subprocess(base_env=None):
-    """A copy of the environment with the three names filled in from the saved connection where they are not already set."""
+def env_for_subprocess(base_env=None, brand=None, owner=None):
+    """A copy of the environment with the three names filled in from this brand's saved connection where they are not
+    already set. When a saved value is handed over, LVVE_CONNECTION_BRAND says whose it is, so the sender can refuse a mix-up."""
     env = dict(os.environ if base_env is None else base_env)
-    found = load(env)
+    found = load(env, brand, owner)
+    env.pop('LVVE_CONNECTION_BRAND', None)
     for key, name in NAMES.items():
         if not str(env.get(name, '') or '').strip() and found[key]:
             env[name] = found[key]
+            env['LVVE_CONNECTION_BRAND'] = found['brand']
     return env
 
 
-def status_lines(environ=None):
-    found = load(environ)
+# ---- the optional YouTube key (public numbers only) and each brand's channel
+
+def youtube_key(environ=None):
+    """{'key', 'source': 'environment' | 'keychain' | 'file' | None}. YOUTUBE_API_KEY in the environment wins."""
+    environ = os.environ if environ is None else environ
+    value = str(environ.get(YOUTUBE_ENV, '') or '').strip()
+    if value:
+        return {'key': value, 'source': 'environment'}
+    saved = _read()
+    if saved.get('youtube_key_in') == 'keychain':
+        ring = _keyring()
+        try:
+            value = (ring.get_password(APP, YOUTUBE_ITEM) or '').strip() if ring else ''
+        except Exception:
+            value = ''
+        return {'key': value, 'source': 'keychain' if value else None}
+    value = saved.get('youtube_key', '').strip()
+    return {'key': value, 'source': 'file' if value else None}
+
+
+def save_youtube_key(key):
+    """Keep the YouTube key the same way as the planner key: the keychain when there is one, else the private file. '' removes it."""
+    data, key, ring, kept = _read(), str(key or '').strip(), _keyring(), False
+    if ring and key:
+        try:
+            ring.set_password(APP, YOUTUBE_ITEM, key)
+            kept = True
+        except Exception:
+            kept = False
+    if ring and not kept:
+        try:
+            ring.delete_password(APP, YOUTUBE_ITEM)
+        except Exception:
+            pass
+    data.pop('youtube_key', None), data.pop('youtube_key_in', None)
+    if kept:
+        data['youtube_key_in'] = 'keychain'
+    elif key:
+        data['youtube_key'], data['youtube_key_in'] = key, 'file'
+    if data or config_file().exists():
+        _write(data)
+    return data.get('youtube_key_in')
+
+
+def youtube_channel(brand=None):
+    """The channel saved for a brand (a handle like @name, or a channel id), or ''."""
+    return (_read().get('youtube_channels') or {}).get(_who(brand, '')[0], '')
+
+
+def save_youtube_channel(channel, brand=None):
+    data = _read()
+    channels = data.setdefault('youtube_channels', {})
+    channels[_who(brand, '')[0]] = str(channel or '').strip()
+    data['youtube_channels'] = {b: c for b, c in channels.items() if c}
+    if not data['youtube_channels']:
+        data.pop('youtube_channels')
+    _write(data)
+
+
+def status_lines(environ=None, brand=None):
+    found = load(environ, brand)
     labels = {'token': 'Key', 'location': 'Location ID', 'user': 'Posts go out as (user ID)'}
     lines = []
     for key, name in NAMES.items():
@@ -192,19 +318,27 @@ def status_lines(environ=None):
             lines.append(f'{labels[key]}: {found[key]}, from {WHERE[found["source"][key]]}  ({name})')
     if found['name']:
         lines.append(f'Location name: {found["name"]}')
+    tube = youtube_key(environ)
+    lines.append('YouTube key (optional): ' + (f'set, from {WHERE[tube["source"]]}' if tube['key'] else 'not set') + f'  ({YOUTUBE_ENV})')
     lines.append(f'Saved connection file: {config_file()}')
     return lines
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    p.add_argument('cmd', choices=('status', 'set', 'forget'))
+    p.add_argument('cmd', choices=('status', 'set', 'forget', 'youtube'))
+    p.add_argument('--brand', help='Which brand the connection is for. Default: the active brand.')
     a = p.parse_args(argv)
     if a.cmd == 'status':
-        print('\n'.join(status_lines()))
+        print('\n'.join(status_lines(brand=a.brand)))
     elif a.cmd == 'forget':
-        forget()
+        forget(a.brand)
         print('The saved connection was removed from this computer. Values set in your environment are not changed.')
+    elif a.cmd == 'youtube':
+        import getpass
+        key = getpass.getpass('YouTube Data API key (hidden as you type, empty to remove it): ').strip()
+        kept = save_youtube_key(key)
+        print(f'Saved. The key is kept in {WHERE[kept]}. Try it: python scripts/results_youtube.py --channel @yourhandle' if key else 'The saved YouTube key was removed.')
     else:
         import getpass
         token = getpass.getpass('Private Integration key (hidden as you type): ').strip()
@@ -212,7 +346,7 @@ def main(argv=None):
         user = input('User ID that posts go out as (leave empty to choose it in the app): ').strip()
         if not token or not location:
             raise SystemExit('Nothing was saved. The key and the Location ID are both needed.')
-        kept = save(token=token, location=location, user=user, name='', user_name='')
+        kept = save(token=token, location=location, user=user, name='', user_name='', brand=a.brand)
         print(f'Saved. The key is kept in {WHERE[kept]}. It was not checked: open the app, or run python scripts/social_drafts.py accounts, to see that it works.')
     return 0
 

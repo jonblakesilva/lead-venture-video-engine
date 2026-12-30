@@ -38,6 +38,8 @@ VIDEO_ONLY_REEL = {'tiktok', 'youtube'}
 
 
 KEYS = {'HIGHLEVEL_TOKEN': 'token', 'HIGHLEVEL_LOCATION_ID': 'location', 'HIGHLEVEL_USER_ID': 'user'}
+OWNER = None  # the brand that owns a connection saved before brands were kept apart. None: worked out from this project folder
+BRAND = None  # whose saved connection and accounts to use. None is the active brand. `plan` sets it to the brand the run was made for.
 
 
 class Refused(SystemExit):
@@ -53,7 +55,7 @@ def env(name):
     if not value and name in KEYS:
         try:
             import connection
-            value = connection.load()[KEYS[name]]
+            value = connection.load(brand=BRAND or None, owner=OWNER if BRAND else None)[KEYS[name]]
         except Exception:
             value = ''
     if not value:
@@ -185,23 +187,142 @@ def utc(when, timezone):
     return local.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')
 
 
+def words_for(post, platform):
+    """(text, title) for one platform: the words written for it in the post's "texts", else the post's one "text" and "title".
+
+    A schedule made before captions were written per platform has no "texts", so it sends what it always sent.
+    """
+    texts = post.get('texts') if isinstance(post.get('texts'), dict) else {}
+    own = texts.get(platform) if isinstance(texts.get(platform), dict) else {}
+    pick = lambda key: own[key] if isinstance(own.get(key), str) and own[key].strip() else post.get(key) or ''
+    return pick('text'), pick('title')
+
+
+# ---- what one platform needs beyond the words and the file (stories, Pinterest)
+# From HighLevel's Create Post reference and its Social Planner limits page (links in docs/CONNECT.md and the tests):
+#   type "story" is a 24-hour story on Instagram and Facebook, set at the top and inside instagramPostDetails / facebookPostDetails.
+#   A story has no caption. Instagram Stories take JPEG pictures only (8 MB), or MP4/MOV video.
+#   A pin goes in pinterestPostDetails: title (100), link (2048) and pinterestBoards [{accountId, boards: [board id]}], up to 25 boards.
+#   A pin is one picture or one video, and a board must be chosen.
+STORY_PLATFORMS = ('instagram', 'facebook')
+STORY_VIDEO = ('video/mp4', 'video/quicktime')
+PIN_TITLE, PIN_LINK, PIN_BOARDS = 100, 2048, 25
+PIN_PICTURE = ('image/jpeg', 'image/png')
+WHY_NOT = {}  # (post id, platform) -> the plain reason post_payload left that post out, for the list of skipped posts
+
+
+def why_not(post_id, platform):
+    """The reason the last post_payload call left this post out for this platform, or ''."""
+    return WHY_NOT.get((post_id, platform), '')
+
+
+def pinterest_board_ids(post):
+    """Board ids for a pin: the post's own "pinterest_boards", else the brand's saved "pinterest_board" (social.accounts.json, commas between several)."""
+    own = post.get('pinterest_boards') or post.get('pinterest_board') or ''
+    if not own:
+        try:
+            import white_label
+            own = white_label.accounts(BRAND, ACCOUNTS, Path(ACCOUNTS).parent).get('pinterest_board', '')
+        except Exception:
+            own = ''
+    parts = own if isinstance(own, (list, tuple)) else str(own).split(',')
+    return list(dict.fromkeys(str(x).strip() for x in parts if str(x).strip()))
+
+
+def pinterest_boards(location=None, account=None):
+    """Boards the planner shows for the connected Pinterest account(s): [{'id', 'name', 'account'}]. Read only.
+
+    NOT CONFIRMED: HighLevel's reference says board ids come "from connected account details" but shows no board field
+    in the accounts list, and names no endpoint that lists boards. This reads the same accounts list the app already
+    asks for and returns whatever boards it finds there. An empty list means the planner did not give any: ask for the id.
+    """
+    r = call('GET', f'/social-media-posting/{location or env("HIGHLEVEL_LOCATION_ID")}/accounts')
+    out = []
+    for x in (r.get('results') or r).get('accounts') or []:
+        if not isinstance(x, dict) or str(x.get('platform') or '').lower() != 'pinterest' or (account and str(x.get('id')) != str(account)):
+            continue
+        meta = x.get('meta') if isinstance(x.get('meta'), dict) else {}
+        for b in [b for src in (x.get('boards'), meta.get('boards')) if isinstance(src, list) for b in src]:
+            if isinstance(b, dict) and (b.get('id') or b.get('boardId')):
+                out.append({'id': str(b.get('id') or b.get('boardId')), 'name': str(b.get('name') or '')[:120], 'account': str(x.get('id') or '')})
+    return out
+
+
+def story_media(media):
+    """The same files, with story-NN.png swapped for the story-NN.jpg saved beside it (cards.mjs --stories writes both)."""
+    out = []
+    for m in media or []:
+        twin = Path(str(m['url'])).with_suffix('.jpg')
+        out.append({**m, 'url': str(twin), 'type': 'image/jpeg'} if m.get('type') == 'image/png' and twin.is_file() else m)
+    return out
+
+
+def platform_details(platform, post, kind, account=None, media=None):
+    """Fields to lay over a post's body for a story or a pin: {} when the platform needs nothing more.
+
+    kind is the post's kind in the schedule (short, long, quote, carousel, story). media is the body's list of {url, type}.
+    Only what HighLevel's reference states is built. Anything else stops with a Refused that says what is missing.
+    """
+    media = list(media or [])
+    kinds = [str(m.get('type') or '') for m in media]
+    if kind == 'story':
+        if platform not in STORY_PLATFORMS:
+            raise Refused(f'Stories go to Instagram and Facebook only, not {platform}.')
+        media = story_media(media)[:1]
+        kinds = [str(m.get('type') or '') for m in media]
+        if not media:
+            raise Refused('A story needs a picture or a video.')
+        if platform == 'instagram' and kinds[0] != 'image/jpeg' and kinds[0] not in STORY_VIDEO:
+            raise Refused('Instagram Stories take JPEG pictures only. Make the cards again with stories turned on: that saves story-NN.jpg beside each story-NN.png.')
+        if kinds[0] not in ('image/jpeg', 'image/png', *STORY_VIDEO):
+            raise Refused('A story is a JPEG or PNG picture, or an MP4 or MOV video.')
+        # A story has no caption, so no words are sent with it.
+        return {'type': 'story', 'summary': '', 'media': media, platform + 'PostDetails': {'type': 'story'}}
+    if platform == 'pinterest':
+        if not media or kinds[0] not in PIN_PICTURE:
+            raise Refused('Pinterest is set up for picture pins only (JPEG or PNG). Video pins are not turned on: how the planner wants their cover picture is not confirmed.')
+        boards = pinterest_board_ids(post)
+        if not boards:
+            raise Refused('Pinterest needs a board: pick one in the app under "Where posts go", or save its board ID as "pinterest_board" in social.accounts.json.')
+        if len(boards) > PIN_BOARDS:
+            raise Refused(f'Pinterest takes up to {PIN_BOARDS} boards for one pin. {len(boards)} are chosen.')
+        if not account:
+            raise Refused('Pinterest needs its account chosen before a board can be used.')
+        text, title = words_for(post, platform)
+        pin = {'title': ' '.join((title or text).split())[:PIN_TITLE], 'pinterestBoards': [{'accountId': account, 'boards': boards}]}
+        link = str(post.get('link') or '').strip()
+        if link.startswith('https://') and len(link) <= PIN_LINK:
+            pin['link'] = link
+        # One picture per pin: a carousel goes up as its first page.
+        return {'type': 'post', 'media': media[:1], 'pinterestPostDetails': pin}
+    return {}
+
+
 def post_payload(post, platform, account, user, media, when=None):
     """One HighLevel post for one platform. media is a list of {url, type}. Returns None when the platform cannot take it."""
+    text, title = words_for(post, platform)
     video = bool(media) and media[0]['type'].startswith('video/')
     if (platform == 'instagram' and not media) or (platform in NEEDS_VIDEO and not video):
         return None
     short = video and post.get('video') != 'long'
-    body = {'accountIds': [account], 'summary': post['text'], 'status': 'scheduled' if when else 'draft', 'userId': user, 'type': 'reel' if short else 'post', 'media': media[:1] if video or platform == 'google' else media}
+    body = {'accountIds': [account], 'summary': text, 'status': 'scheduled' if when else 'draft', 'userId': user, 'type': 'reel' if short else 'post', 'media': media[:1] if video or platform == 'google' else media}
     if when:
         body['scheduleDate'] = when
     if platform in ('instagram', 'facebook'):
         body[platform + 'PostDetails'] = {'type': body['type']}
     elif platform == 'youtube':
-        body['youtubePostDetails'] = {'type': 'short' if short else 'video', 'title': (post.get('title') or post['text'])[:100], 'privacyLevel': 'public'}
+        body['youtubePostDetails'] = {'type': 'short' if short else 'video', 'title': (title or text)[:100], 'privacyLevel': 'public'}
     elif platform == 'tiktok':
         body['tiktokPostDetails'] = {'privacyLevel': 'PUBLIC_TO_EVERYONE', 'enableComment': True, 'enableDuet': True, 'enableStitch': True, 'videoDisclosure': False}
     elif platform == 'google':
         body['gmbPostDetails'] = {'gmbEventType': 'STANDARD'}
+    # Stories and pins: what the platform needs on top (platform_details). A missing piece leaves the post out, with the reason kept in WHY_NOT.
+    WHY_NOT.pop((post.get('id'), platform), None)
+    try:
+        body.update(platform_details(platform, post, post.get('kind'), account, body['media']))
+    except Refused as e:
+        WHY_NOT[(post.get('id'), platform)] = str(e)
+        return None
     return body
 
 
@@ -228,7 +349,8 @@ def plan_items(schedule, accounts, user, folder, scheduled=False, now=None):
     now = now or datetime.datetime.now(datetime.timezone.utc)
     items, skipped = [], []
     for post in schedule.get('posts', []):
-        if post.get('include') is False or not str(post.get('text', '')).strip():
+        # No words at all, for any platform: nothing to send. Otherwise each platform gets its own words, or the one text.
+        if post.get('include') is False or not any(str(words_for(post, p)[0]).strip() for p in [None, *post.get('platforms', [])]):
             continue
         names = [Path(m).name for m in post.get('media', [])]
         choice = {platform: media_for(post, platform) for platform in post.get('platforms', [])}
@@ -242,17 +364,32 @@ def plan_items(schedule, accounts, user, folder, scheduled=False, now=None):
             if platform not in accounts:
                 skipped.append(f'{post["id"]}: no account chosen for {platform}')
                 continue
+            if not str(words_for(post, platform)[0]).strip():
+                skipped.append(f'{post["id"]}: no words written for {platform}')
+                continue
             shape, media = choice[platform]
             files = [Path(folder) / m for m in media]
             types = [{'url': str(f), 'type': mimetypes.guess_type(f.name)[0] or ''} for f in files]
             body = post_payload(post, platform, accounts[platform], user, types, when)
             if body is None:
-                skipped.append(f'{post["id"]}: {platform} cannot take this kind of post')
+                skipped.append(f'{post["id"]}: ' + (why_not(post['id'], platform) or f'{platform} cannot take this kind of post'))
                 continue
             # The key names the post's own media, not the shape picked: adding a shape later never sends a platform its post twice.
             key = hashlib.sha256(json.dumps([post['id'], platform, body['summary'], body['status'], when, names], sort_keys=True).encode()).hexdigest()[:16]
-            items.append({'post': post['id'], 'platform': platform, 'payload': body, 'when': post.get('when'), 'key': key, 'shape': shape})
+            items.append({'post': post['id'], 'platform': platform, 'payload': body, 'when': post.get('when'), 'key': key, 'shape': shape, **cover_for(post, platform, folder, files)})
     return items, skipped
+
+
+COVER_ON = ('instagram', 'facebook')  # the planner takes one cover per video; these two are known to show it
+
+
+def cover_for(post, platform, folder, files):
+    """The cover picture to send with a video post, when the run made one and the platform shows it."""
+    cover = post.get('cover')
+    if not cover or platform not in COVER_ON or post.get('kind') == 'story' or not files or files[0].suffix.lower() not in ('.mp4', '.mov'):
+        return {}
+    path = Path(folder) / cover
+    return {'cover': str(path)} if path.is_file() and path.suffix.lower() in ('.jpg', '.jpeg', '.png') and path.stat().st_size <= 2_000_000 else {}
 
 
 def send_plan(items, location, ledger, base=BASE):
@@ -271,6 +408,13 @@ def send_plan(items, location, ledger, base=BASE):
                 uploads[mark] = upload(f, base)
                 ledger.write_text(json.dumps(done, indent=2))
             m['url'] = uploads[mark]
+        if it.get('cover') and body['media']:
+            f = Path(it['cover'])
+            mark = f'{f}:{f.stat().st_size}:{int(f.stat().st_mtime)}'
+            if mark not in uploads:
+                uploads[mark] = upload(f, base)
+                ledger.write_text(json.dumps(done, indent=2))
+            body['media'][0]['thumbnail'] = uploads[mark]
         r = call('POST', f'/social-media-posting/{location}/posts', json.dumps(body).encode(), base=base)
         post = (r.get('results') or {}).get('post') or r.get('post') or {}
         done[it['key']] = {'post': it['post'], 'platform': it['platform'], 'status': body['status'], 'id': post.get('_id') or post.get('id')}
@@ -280,11 +424,31 @@ def send_plan(items, location, ledger, base=BASE):
     return saved
 
 
-def chosen_accounts(pairs, file=ACCOUNTS):
+def chosen_accounts(pairs, file=ACCOUNTS, brand=None):
+    """The accounts saved for one brand (default: the active brand), plus any given as platform=ID."""
     if any('=' not in x for x in pairs):
         raise SystemExit('Accounts look like linkedin=ACCOUNT_ID')
-    saved = json.loads(Path(file).read_text()) if Path(file).exists() else {}
+    import white_label
+    saved = white_label.accounts(brand, file, Path(file).parent)  # never another brand's accounts
     return {**saved, **{k.lower(): v for k, v in (x.split('=', 1) for x in pairs)}}
+
+
+def brand_guard(schedule_file, pairs=(), sending=False, file=None):
+    """The brand a run was made for, and its accounts. With sending=True this refuses, naming the brand, when that brand
+    has no connection or no accounts, or when the connection in use belongs to another brand."""
+    global BRAND, OWNER
+    import connection, white_label
+    file = Path(file or ACCOUNTS)
+    root = file.parent
+    OWNER = white_label.owner(root)
+    try:
+        BRAND = white_label.run_brand(Path(schedule_file).parent) or white_label.owner(root)  # a run from before brands were kept apart
+    except ValueError as e:
+        raise SystemExit(str(e))
+    accounts = chosen_accounts(list(pairs), file, BRAND)
+    if sending:
+        white_label.send_check(BRAND, connection.load(brand=BRAND, owner=white_label.owner(root)), accounts, root)
+    return BRAND, accounts
 
 
 def connected_accounts(location=None):
@@ -300,10 +464,14 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     sub = p.add_subparsers(dest='cmd', required=True)
     acc = sub.add_parser('accounts'); acc.add_argument('--save', nargs='+', metavar='PLATFORM=NAME', help='Remember which account to use for each platform, by its name'); acc.add_argument('--json', action='store_true', help='Print the list as JSON')
+    acc.add_argument('--brand', help='Which brand these accounts are for. Default: the active brand')
     pl = sub.add_parser('plan'); pl.add_argument('schedule'); pl.add_argument('--account', action='append', default=[], metavar='PLATFORM=ID'); pl.add_argument('--send', action='store_true'); pl.add_argument('--schedule', dest='scheduled', action='store_true', help='Schedule each post for its date instead of saving drafts')
     d = sub.add_parser('draft'); d.add_argument('content'); d.add_argument('--account', action='append', default=[], metavar='PLATFORM=ID'); d.add_argument('--send', action='store_true')
     a = p.parse_args(argv)
+    global BRAND, OWNER
+    BRAND = OWNER = None  # each command starts from the active brand
     if a.cmd == 'accounts':
+        BRAND = a.brand or os.environ.get('LVVE_BRAND', '').strip() or None
         found = connected_accounts()
         if a.json:
             print(json.dumps(found))
@@ -317,15 +485,19 @@ def main(argv=None):
                 if len(match) != 1:
                     raise SystemExit(f'Expected one {platform} account named "{name}", found {len(match)}. Nothing was saved.')
                 picked[platform.lower()] = match[0]['id']
-            ACCOUNTS.write_text(json.dumps(picked, indent=2))
+            import white_label
+            white_label.save_accounts(picked, BRAND, ACCOUNTS, ACCOUNTS.parent)  # this brand's only; a computer with one brand keeps the flat file
             if not a.json:
                 print(f'Saved {len(picked)} accounts to {ACCOUNTS.name}')
         return
     if a.cmd == 'plan':
         schedule = json.loads(Path(a.schedule).read_text(encoding='utf-8'))
+        # A quick preview (run.py --preview) is half size on purpose. It is never sent, whatever "approved" says.
+        if a.send and (schedule.get('preview') or any(str(m).startswith('preview/') for p in schedule.get('posts', []) for m in p.get('media') or [])):
+            raise SystemExit('This is a quick preview, not the final version. Make the final version first, then review and approve it.')
         if a.send and schedule.get('approved') is not True:
             raise SystemExit('The schedule is not approved. Review index.html, then set "approved": true.')
-        accounts = chosen_accounts(a.account)
+        made_for, accounts = brand_guard(a.schedule, a.account, sending=a.send)  # the run's own brand, never whichever is active now
         items, skipped = plan_items(schedule, accounts, env('HIGHLEVEL_USER_ID') if a.send else 'preview', Path(a.schedule).parent, a.scheduled)
         print('\n'.join(skipped))
         if not a.send:

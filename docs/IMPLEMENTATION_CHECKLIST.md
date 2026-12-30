@@ -63,3 +63,7 @@
 - [ ] Review page style picker tried by hand in a browser
 - [ ] Start files run on a real Mac and a real Windows computer
 - [ ] Connect card tried with a live key
+- [x] Captions per platform, cover images, quick preview, story-size cards, square with floating graphics, brands per run, YouTube numbers, Pinterest and Stories details
+- [ ] One full real run using preview then final
+- [ ] Covers, stories and pins sent live once each
+- [ ] Pinterest board picker in the app

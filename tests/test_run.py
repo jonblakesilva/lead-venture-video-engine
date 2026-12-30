@@ -562,3 +562,43 @@ class WordsAndPicks(unittest.TestCase):
 
     def test_render_threads_is_a_small_whole_number(self):
         self.assertIn(int(run.render_threads()), range(1, 65))
+
+
+class CoversAndStories(unittest.TestCase):
+    def test_cover_goes_with_video_on_instagram_and_facebook_only(self):
+        import social_drafts as sd
+        folder = Path(tempfile.mkdtemp())
+        (folder / 'shorts').mkdir()
+        (folder / 'shorts' / 'short-01-cover.jpg').write_bytes(b'x' * 100)
+        video = [folder / 'shorts' / 'short-01-instagram.mp4']
+        post = {'id': 'short-01', 'kind': 'short', 'cover': 'shorts/short-01-cover.jpg'}
+        self.assertEqual(sd.cover_for(post, 'instagram', folder, video), {'cover': str(folder / 'shorts' / 'short-01-cover.jpg')})
+        self.assertEqual(sd.cover_for(post, 'facebook', folder, video)['cover'], str(folder / 'shorts' / 'short-01-cover.jpg'))
+        self.assertEqual(sd.cover_for(post, 'youtube', folder, video), {})
+        self.assertEqual(sd.cover_for(post, 'instagram', folder, [folder / 'cards' / 'quote-01.png']), {})
+        self.assertEqual(sd.cover_for({**post, 'cover': 'shorts/missing.jpg'}, 'instagram', folder, video), {})
+        self.assertEqual(sd.cover_for({'id': 'x', 'kind': 'short'}, 'instagram', folder, video), {})
+
+    def test_send_uploads_the_cover_once_and_sets_the_thumbnail(self):
+        import social_drafts as sd
+        folder = Path(tempfile.mkdtemp())
+        v, c = folder / 'a.mp4', folder / 'a-cover.jpg'
+        v.write_bytes(b'v'); c.write_bytes(b'c')
+        sent, ups = [], []
+        old = sd.upload, sd.call
+        sd.upload = lambda f, base=None: ups.append(Path(f).name) or f'https://files/{Path(f).name}'
+        sd.call = lambda method, path, body=None, **k: sent.append(json.loads(body)) or {'post': {'id': 'p'}}
+        try:
+            items = [{'post': 'short-01', 'platform': pf, 'key': pf, 'when': None, 'shape': None, 'cover': str(c),
+                      'payload': {'accountIds': ['a'], 'summary': 's', 'status': 'draft', 'media': [{'url': str(v), 'type': 'video/mp4'}]}} for pf in ('instagram', 'facebook')]
+            self.assertEqual(sd.send_plan(items, 'loc', folder / 'ledger.json'), 2)
+        finally:
+            sd.upload, sd.call = old
+        self.assertEqual(sorted(ups), ['a-cover.jpg', 'a.mp4'], 'each file uploaded once')
+        self.assertTrue(all(b['media'][0]['thumbnail'] == 'https://files/a-cover.jpg' and b['media'][0]['url'] == 'https://files/a.mp4' for b in sent))
+
+    def test_preview_edits_keep_per_platform_text(self):
+        new = {'posts': [{'id': 'short-01', 'text': 'a', 'texts': {'instagram': {'text': 'a'}}}]}
+        edited = {'posts': [{'id': 'short-01', 'text': 'a', 'texts': {'instagram': {'text': 'my words'}}}]}
+        run.keep_edits(new, edited)
+        self.assertEqual(new['posts'][0]['texts']['instagram']['text'], 'my words')

@@ -9,7 +9,7 @@ About 30 minutes the first time. After that it is steps 5 and 6.
    - Other way: set `HIGHLEVEL_TOKEN`, `HIGHLEVEL_LOCATION_ID` and `HIGHLEVEL_USER_ID` in your environment before you start the app. Never put them in a file in this folder.
    - Either way, `python scripts/doctor.py` should now say OK for all three and where each one comes from.
 4. **Choose where posts go.** The app looks up your accounts right after you connect. Pick one account for each platform, or "Do not post here", then press "Save where posts go". "Find my connected accounts" looks them up again.
-5. **Make the posts.** Drop in one video of you talking. Leave the options alone the first time. A 4-minute video takes roughly 15 to 40 minutes depending on the computer.
+5. **Make the posts.** Drop in one video of you talking. Leave the options alone the first time. Leave **Quick preview first** ticked: a 4-minute video gives you a rough, half-size preview in roughly 5 to 15 minutes. Open Review, check that the clips and the words are right, fix what is not and press "Save my changes". Then press **Make the final version** on the run. The full-quality version takes roughly 15 to 40 minutes depending on the computer, and it keeps the clips, words and dates from the preview. From the command line the same thing is `python scripts/run.py video.mp4 --preview`, then the same command without `--preview`.
 6. **Review, approve, send.** Open Review. Watch every short with sound. Fix words and dates. Press "Approve and save". Back in the app, press "Check what will be sent", then "Save as drafts". Look at the drafts in your social planner. When you trust it, use "Schedule posts" instead.
 
 ## A week later

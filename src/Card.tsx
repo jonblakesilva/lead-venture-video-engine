@@ -73,7 +73,20 @@ const Dots: React.FC<{index: number; count: number; on: string; off: string}> = 
   <div style={{display: 'flex', gap: 10}}>{Array.from({length: count}, (_, i) => <div key={i} style={{width: i === index ? 44 : 14, height: 14, borderRadius: 7, background: i === index ? on : off}} />)}</div>
 );
 
-type Look = CardProps & {b: Brand; W: number; H: number; i: number; n: number; last: boolean; first: boolean};
+/** W and H are the box the words are laid out in. On a 9:16 story that box is the middle of the frame: T pixels at the top and Bm at the bottom are left clear for the app's own buttons, and only backgrounds reach into them. Both are 0 on a 4:5 or square card. */
+type Look = CardProps & {b: Brand; W: number; H: number; T: number; Bm: number; i: number; n: number; last: boolean; first: boolean};
+/** Instagram and Facebook Stories cover the top and bottom of a 1080x1920 picture: about 250 px and 340 px (Meta's guide for Stories ads). */
+export const STORY_SAFE = {top: 250, bottom: 340};
+/** A layer that fills the whole picture, past the layout box, so a background has no edge on a story. */
+const bleed = (l: Look): React.CSSProperties => ({position: 'absolute', left: 0, right: 0, top: -l.T, bottom: -l.Bm});
+/** The root of a look: the layout box in its background color, with the same color carried to the top and bottom of a story. */
+const Page: React.FC<{l: Look; background: string; style?: React.CSSProperties; children: React.ReactNode}> = ({l, background, style, children}) => (
+  <AbsoluteFill style={{background, ...style}}>
+    {l.T > 0 && <div style={{position: 'absolute', left: 0, right: 0, top: -l.T, height: l.T + 1, background}} />}
+    {l.Bm > 0 && <div style={{position: 'absolute', left: 0, right: 0, bottom: -l.Bm, height: l.Bm + 1, background}} />}
+    {children}
+  </AbsoluteFill>
+);
 const TIGHT = '-.028em';
 /** Vertical crop position that keeps the face inside a box shorter than the 4:5 photo. */
 const faceAt = (l: Look, boxW: number, boxH: number) => {
@@ -128,9 +141,9 @@ const Bold: React.FC<{l: Look}> = ({l}) => {
   if (l.role === 'cta') return <Cta l={l} />;
   const person = l.first && (l.cutout || l.photo);
   return (
-    <AbsoluteFill style={{background: b.background, color: b.foreground}}>
-      <div style={{position: 'absolute', inset: 0, backgroundImage: `linear-gradient(${alpha(b.foreground, 0.045)} 1px, transparent 1px), linear-gradient(90deg, ${alpha(b.foreground, 0.045)} 1px, transparent 1px)`, backgroundSize: '90px 90px'}} />
-      <div style={{position: 'absolute', inset: 0, background: `radial-gradient(circle at 100% 0%, ${alpha(b.foreground, 0.07)}, transparent 50%)`}} />
+    <Page l={l} background={b.background} style={{color: b.foreground}}>
+      <div style={{...bleed(l), backgroundImage: `linear-gradient(${alpha(b.foreground, 0.045)} 1px, transparent 1px), linear-gradient(90deg, ${alpha(b.foreground, 0.045)} 1px, transparent 1px)`, backgroundSize: '90px 90px'}} />
+      <div style={{...bleed(l), background: `radial-gradient(circle at 100% 0%, ${alpha(b.foreground, 0.07)}, transparent 50%)`}} />
       {!l.first && l.n > 1 && <div style={{position: 'absolute', right: 40, top: 170, fontFamily: HEAD, fontSize: 520, lineHeight: 0.8, fontWeight: 800, color: alpha(b.foreground, 0.05)}}>{two(l.i + 1)}</div>}
       {person && l.cutout && (
         <>
@@ -157,7 +170,7 @@ const Bold: React.FC<{l: Look}> = ({l}) => {
         </div>
       </div>
       <Foot l={l} ink={alpha(b.foreground, 0.75)} hi={b.accentSoft} />
-    </AbsoluteFill>
+    </Page>
   );
 };
 
@@ -168,9 +181,9 @@ const Notes: React.FC<{l: Look}> = ({l}) => {
   const marker = {background: `linear-gradient(transparent 12%, ${alpha(b.accent, 0.3)} 12%, ${alpha(b.accent, 0.3)} 90%, transparent 90%)`, padding: '0 10px', margin: '0 -10px', borderRadius: 8};
   const note = l.first ? (l.speaker ? `notes from ${l.speaker.split(' ')[0]}` : 'read this') : l.role === 'stat' ? 'the number' : l.role === 'quote' ? 'write this down' : `note #${l.i}`;
   return (
-    <AbsoluteFill style={{background: paper, color: ink}}>
-      <div style={{position: 'absolute', inset: 0, backgroundImage: `linear-gradient(${alpha(ink, 0.07)} 2px, transparent 2px)`, backgroundSize: '100% 96px', backgroundPosition: '0 250px'}} />
-      <div style={{position: 'absolute', left: 64, top: 0, bottom: 0, width: 3, background: alpha(b.accentInk, 0.3)}} />
+    <Page l={l} background={paper} style={{color: ink}}>
+      <div style={{...bleed(l), backgroundImage: `linear-gradient(${alpha(ink, 0.07)} 2px, transparent 2px)`, backgroundSize: '100% 96px', backgroundPosition: `0 ${250 + l.T}px`}} />
+      <div style={{position: 'absolute', left: 64, top: -l.T, bottom: -l.Bm, width: 3, background: alpha(b.accentInk, 0.3)}} />
       <div style={{position: 'absolute', top: 90, left: 108, right: 88, display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
         <div style={{fontFamily: HAND, fontSize: 68, color: pen, transform: 'rotate(-3deg)'}}>{note}</div>
         <div style={{display: 'flex', alignItems: 'center', gap: 28}}>
@@ -192,7 +205,7 @@ const Notes: React.FC<{l: Look}> = ({l}) => {
         </div>
         {l.n > 1 ? <div style={{display: 'flex', alignItems: 'center', gap: 14, fontFamily: HAND, fontSize: 60, color: pen, transform: 'rotate(-4deg)'}}>keep going <Arrow color={pen} size={44} /></div> : <div style={{fontFamily: HAND, fontSize: 54, color: pen}}>{l.footer}</div>}
       </div>
-    </AbsoluteFill>
+    </Page>
   );
 };
 
@@ -200,8 +213,8 @@ const Tweet: React.FC<{l: Look}> = ({l}) => {
   const {b} = l;
   const ink = '#0F1419';
   return (
-    <AbsoluteFill style={{background: b.background, color: b.foreground, padding: 64, justifyContent: 'center'}}>
-      <div style={{position: 'absolute', inset: 0, background: `radial-gradient(circle at 0% 100%, ${alpha(b.foreground, 0.06)}, transparent 50%), radial-gradient(circle at 100% 0%, ${alpha(b.foreground, 0.08)}, transparent 45%)`}} />
+    <Page l={l} background={b.background} style={{color: b.foreground, padding: 64, justifyContent: 'center'}}>
+      <div style={{...bleed(l), background: `radial-gradient(circle at 0% 100%, ${alpha(b.foreground, 0.06)}, transparent 50%), radial-gradient(circle at 100% 0%, ${alpha(b.foreground, 0.08)}, transparent 45%)`}} />
       <div style={{position: 'absolute', left: 64, top: 72}}><Logo height={84} /></div>
       <div style={{position: 'relative', background: '#fff', color: ink, borderRadius: 32, padding: '64px 60px 56px', boxShadow: '0 40px 90px rgba(0,0,0,.45)'}}>
         <div style={{display: 'flex', alignItems: 'center', gap: 26, marginBottom: 44}}>
@@ -223,7 +236,7 @@ const Tweet: React.FC<{l: Look}> = ({l}) => {
         </div>
       </div>
       {l.n > 1 && <div style={{position: 'relative', display: 'flex', justifyContent: 'center', marginTop: 44}}><Dots index={l.i} count={l.n} on={b.foreground} off={alpha(b.foreground, 0.25)} /></div>}
-    </AbsoluteFill>
+    </Page>
   );
 };
 
@@ -233,12 +246,14 @@ const Photo: React.FC<{l: Look}> = ({l}) => {
   if (!l.photo) return <Bold l={l} />;
   // The photo is 4:5 with the face near its middle. Slide it up until the face sits about a third of the way down,
   // so the chin ends above the words. The head never leaves the top, and the picture always reaches the dark part.
-  const ih = Math.max(l.W * 1.25, l.H * 0.84), iw = ih * 0.8;
+  // On a story the photo starts at the very top of the picture (T above the layout box), so it is that much taller.
+  const ih = Math.max(l.W * 1.25, l.T + l.H * 0.84), iw = ih * 0.8;
   const fy = l.faceY ?? 0.45, fh = l.faceH ?? 0.38;
-  const up = Math.round(Math.max(0, Math.min(fy * ih - l.H * 0.35, (fy - fh * 0.85) * ih - 40, ih - l.H * 0.84)));
+  const up = Math.round(Math.max(0, Math.min(fy * ih - l.T - l.H * 0.35, (fy - fh * 0.85) * ih - l.T - 40, ih - l.T - l.H * 0.84)));
   return (
-    <AbsoluteFill style={{background: b.background, color: '#fff'}}>
-      <Img src={staticFile(l.photo)} style={{position: 'absolute', left: (l.W - iw) / 2, top: -up, width: iw, height: ih, objectFit: 'cover'}} />
+    <Page l={l} background={b.background} style={{color: '#fff'}}>
+      <Img src={staticFile(l.photo)} style={{position: 'absolute', left: (l.W - iw) / 2, top: -l.T - up, width: iw, height: ih, objectFit: 'cover'}} />
+      {l.T > 0 && <div style={{position: 'absolute', left: 0, right: 0, top: -l.T, height: l.T, background: 'rgba(0,0,0,.3)'}} />}
       <div style={{position: 'absolute', inset: 0, background: `linear-gradient(to bottom, rgba(0,0,0,.3) 0%, transparent 18%, transparent 57%, ${alpha(b.background, 0.9)} 70%, ${b.background} 82%)`}} />
       <div style={{position: 'absolute', top: 84, left: 88, right: 88, display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
         <Logo height={88} />
@@ -252,7 +267,7 @@ const Photo: React.FC<{l: Look}> = ({l}) => {
         </div>
       </div>
       <Foot l={l} ink="rgba(255,255,255,.8)" hi={b.accentSoft} />
-    </AbsoluteFill>
+    </Page>
   );
 };
 
@@ -262,7 +277,7 @@ const Clean: React.FC<{l: Look}> = ({l}) => {
   if (l.role === 'cta') return <Cta l={l} light />;
   const face = l.first && l.photo;
   return (
-    <AbsoluteFill style={{background: b.paper, color: b.ink}}>
+    <Page l={l} background={b.paper} style={{color: b.ink}}>
       <div style={{position: 'absolute', right: -60, bottom: 150, fontFamily: HEAD, fontSize: 640, lineHeight: 0.8, fontWeight: 800, color: alpha(b.ink, 0.045)}}>{l.n > 1 ? two(l.i + 1) : '“'}</div>
       <div style={{position: 'absolute', top: 84, left: 88, right: 88, display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}><Logo height={92} /><Counter l={l} color={alpha(b.ink, 0.55)} /></div>
       {face && <Img src={staticFile(l.wide ?? l.photo!)} style={{position: 'absolute', left: 88, right: 88, top: 220, width: 904, height: 520, objectFit: 'cover', objectPosition: l.wide ? '50% 30%' : faceAt(l, 904, 520), borderRadius: 32}} />}
@@ -275,7 +290,7 @@ const Clean: React.FC<{l: Look}> = ({l}) => {
       </div>
       <div style={{position: 'absolute', left: 88, right: 88, bottom: 150, height: 2, background: alpha(b.ink, 0.12)}} />
       <Foot l={l} ink={alpha(b.ink, 0.7)} hi={b.accentInk} />
-    </AbsoluteFill>
+    </Page>
   );
 };
 
@@ -285,7 +300,7 @@ const Frame: React.FC<{l: Look}> = ({l}) => {
   if (l.role === 'cta') return <Cta l={l} />;
   if (!l.photo) return <Bold l={l} />;
   return (
-    <AbsoluteFill style={{background: b.deep, color: b.foreground}}>
+    <Page l={l} background={b.deep} style={{color: b.foreground}}>
       <Img src={staticFile(l.wide ?? l.photo)} style={{position: 'absolute', left: 56, top: 56, width: 968, height: 640, objectFit: 'cover', objectPosition: l.wide ? '50% 40%' : faceAt(l, 968, 640), borderRadius: 32}} />
       <div style={{position: 'absolute', left: 88, top: 88}}><Logo height={84} /></div>
       {l.n > 1 && <div style={{position: 'absolute', right: 88, top: 96, fontSize: 32, fontWeight: 700, background: alpha(b.deep, 0.75), padding: '10px 22px', borderRadius: 999}}>{l.i + 1}/{l.n}</div>}
@@ -296,7 +311,7 @@ const Frame: React.FC<{l: Look}> = ({l}) => {
         </div>
       </div>
       <Foot l={l} ink={alpha(b.foreground, 0.75)} hi={b.accentSoft} />
-    </AbsoluteFill>
+    </Page>
   );
 };
 
@@ -307,8 +322,8 @@ const Poster: React.FC<{l: Look}> = ({l}) => {
   const dark = l.i % 2 === 0;
   const bg = dark ? b.background : b.deep;
   return (
-    <AbsoluteFill style={{background: bg, color: b.foreground}}>
-      <div style={{position: 'absolute', left: 0, top: 0, bottom: 0, width: 18, background: b.accent}} />
+    <Page l={l} background={bg} style={{color: b.foreground}}>
+      <div style={{position: 'absolute', left: 0, top: -l.T, bottom: -l.Bm, width: 18, background: b.accent}} />
       <div style={{position: 'absolute', top: 84, left: 100, right: 88, display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}><Logo height={84} /><Counter l={l} color={alpha(b.foreground, 0.6)} /></div>
       <div style={{position: 'absolute', left: 100, right: 76, top: 200, bottom: 190, display: 'flex', flexDirection: 'column', justifyContent: 'center'}}>
         {l.stat && <div style={{fontFamily: HEAD, fontSize: Math.min(300, 1650 / l.stat.length), fontWeight: 800, letterSpacing: '-.05em', lineHeight: 0.9, marginBottom: 30}}>{l.stat}</div>}
@@ -320,7 +335,7 @@ const Poster: React.FC<{l: Look}> = ({l}) => {
         <span style={{color: alpha(b.foreground, 0.75)}}>{l.handle || l.speaker || b.name}</span>
         {l.n > 1 ? <span style={{display: 'flex', alignItems: 'center', gap: 16, color: b.accentSoft, letterSpacing: '.14em', fontWeight: 900}}>SWIPE <Arrow color={b.accentSoft} size={34} /></span> : <span style={{color: b.accentSoft}}>{l.footer}</span>}
       </div>
-    </AbsoluteFill>
+    </Page>
   );
 };
 
@@ -367,7 +382,7 @@ const Editorial: React.FC<{l: Look}> = ({l}) => {
     </div>
   );
   return (
-    <AbsoluteFill style={{background: paper, color: ink}}>
+    <Page l={l} background={paper} style={{color: ink}}>
       <div style={{position: 'absolute', left: L, right: R, top: 76, height: 6, background: ink}} />
       <div style={{position: 'absolute', left: L, right: R, top: 90, height: 2, background: ink}} />
       <div style={{position: 'absolute', left: 88, right: 88, top: 118, display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
@@ -394,7 +409,7 @@ const Editorial: React.FC<{l: Look}> = ({l}) => {
       </div>
       <div style={{position: 'absolute', left: L, right: R, bottom: 150, height: 2, background: ink}} />
       <Foot l={l} ink={alpha(ink, 0.7)} hi={b.accentInk} />
-    </AbsoluteFill>
+    </Page>
   );
 };
 
@@ -420,8 +435,8 @@ const Chat: React.FC<{l: Look}> = ({l}) => {
   const size = Math.min(...parts.map((t) => sizeFor(t, wide - 100, boxH, l.first || l.role === 'cta' ? 98 : l.stat ? 64 : 84, 44, 1.12)));
   const bubble = (lastOne: boolean): React.CSSProperties => ({alignSelf: 'flex-start', maxWidth: wide, background: ink, color: '#fff', padding: '34px 50px 40px', borderRadius: 52, borderBottomLeftRadius: lastOne ? 12 : 52, fontFamily: HEAD, fontWeight: 800, lineHeight: 1.12, letterSpacing: TIGHT, fontSize: size, textWrap: 'pretty' as never});
   return (
-    <AbsoluteFill style={{background: b.paper, color: ink}}>
-      <div style={{position: 'absolute', left: 0, right: 0, top: 0, height: 216, background: '#fff', borderBottom: `2px solid ${alpha(ink, 0.1)}`, display: 'flex', alignItems: 'center', gap: 26, padding: '20px 72px 0'}}>
+    <Page l={l} background={b.paper} style={{color: ink}}>
+      <div style={{position: 'absolute', left: 0, right: 0, top: -l.T, height: 216 + l.T, background: '#fff', borderBottom: `2px solid ${alpha(ink, 0.1)}`, display: 'flex', alignItems: 'center', gap: 26, padding: `${20 + l.T}px 72px 0`}}>
         {l.avatar ? <Img src={staticFile(l.avatar)} style={{width: 108, height: 108, borderRadius: '50%', objectFit: 'cover'}} /> : <div style={{width: 108, height: 108, borderRadius: '50%', background: ink}} />}
         <div style={{flex: 1}}>
           <div style={{fontSize: 42, fontWeight: 900}}>{l.speaker || b.name}</div>
@@ -445,7 +460,7 @@ const Chat: React.FC<{l: Look}> = ({l}) => {
         <span style={{color: soft}}>{l.n > 1 && !l.last ? l.handle || l.speaker || b.name : l.footer || l.handle}</span>
         {l.n > 1 && !l.last ? <span style={{display: 'flex', alignItems: 'center', gap: 14, letterSpacing: '.14em', fontWeight: 900}}>SWIPE <Arrow color={ink} size={30} /></span> : <span style={{color: soft}}>{l.n > 1 ? l.handle : ''}</span>}
       </div>
-    </AbsoluteFill>
+    </Page>
   );
 };
 
@@ -456,7 +471,7 @@ const Checklist: React.FC<{l: Look}> = ({l}) => {
   const node = 44, span = l.n > 1 ? (W - 176 - node) / (l.n - 1) : 0;
   const inBox = W - 176 - 112;
   return (
-    <AbsoluteFill style={{background: b.paper, color: ink}}>
+    <Page l={l} background={b.paper} style={{color: ink}}>
       <div style={{position: 'absolute', top: 76, left: 88, right: 88, display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}><Logo height={80} /><Counter l={l} color={alpha(ink, 0.55)} /></div>
       {l.n > 1 && (
         <div style={{position: 'absolute', left: 88, right: 88, top: 196, height: node}}>
@@ -490,7 +505,7 @@ const Checklist: React.FC<{l: Look}> = ({l}) => {
         </div>
       </div>
       <Foot l={l} ink={alpha(ink, 0.7)} hi={b.accentInk} />
-    </AbsoluteFill>
+    </Page>
   );
 };
 
@@ -502,8 +517,11 @@ const Spotlight: React.FC<{l: Look}> = ({l}) => {
   const lightY = l.cutout ? Math.round((1 - (ph * 0.62) / H) * 100) : 60;
   const circle = l.stat || top ? 400 : 440;
   return (
-    <AbsoluteFill style={{background: b.deep, color: b.foreground}}>
-      <div style={{position: 'absolute', inset: 0, background: `radial-gradient(circle at ${px * 100}% ${lightY}%, rgba(255,255,255,.44) 0%, rgba(255,255,255,.16) 22%, rgba(255,255,255,0) 54%)`}} />
+    <Page l={l} background={b.deep} style={{color: b.foreground}}>
+      {/* On a story the light also reaches up past the layout box, at the same place and size, so it has no edge at the top. It stops where the box ends: the fade at the bottom finishes there. */}
+      <div style={l.T + l.Bm > 0
+        ? {...bleed(l), bottom: 0, background: `radial-gradient(circle ${Math.round(Math.hypot(W * px, Math.max(H * lightY / 100, H * (1 - lightY / 100))))}px at ${W * px}px ${l.T + (H * lightY) / 100}px, rgba(255,255,255,.44) 0%, rgba(255,255,255,.16) 22%, rgba(255,255,255,0) 54%)`}
+        : {position: 'absolute', inset: 0, background: `radial-gradient(circle at ${px * 100}% ${lightY}%, rgba(255,255,255,.44) 0%, rgba(255,255,255,.16) 22%, rgba(255,255,255,0) 54%)`}} />
       {l.cutout ? (
         <>
           <Img src={staticFile(l.cutout)} style={{position: 'absolute', left: W * px - W / 2, bottom: 0, width: W, height: ph, objectFit: 'contain', objectPosition: 'center bottom', filter: 'brightness(1.12) drop-shadow(0 12px 30px rgba(0,0,0,.4))'}} />
@@ -511,7 +529,10 @@ const Spotlight: React.FC<{l: Look}> = ({l}) => {
           <div style={{position: 'absolute', left: 0, right: 0, bottom: 0, height: 340, background: `linear-gradient(${alpha(b.deep, 0)} 0%, ${alpha(b.deep, 0.95)} 58%, ${b.deep} 100%)`}} />
         </>
       ) : (
+        <>
+        {l.Bm > 0 && <div style={{position: 'absolute', left: 0, right: 0, bottom: 0, height: 340, background: `linear-gradient(${alpha(b.deep, 0)} 0%, ${b.deep} 100%)`}} />}
         <FaceCircle l={l} size={circle} zoom={1.35} style={{position: 'absolute', left: W * px - circle / 2, top: H * 0.6 - circle / 2, background: 'transparent', WebkitMaskImage: 'radial-gradient(circle, #000 60%, transparent 71%)', maskImage: 'radial-gradient(circle, #000 60%, transparent 71%)'}} />
+        </>
       )}
       <div style={{position: 'absolute', top: 84, left: 88, right: 88, display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}><Logo height={88} /><Counter l={l} color={alpha(b.foreground, 0.6)} /></div>
       {l.stat && <div style={{position: 'absolute', left: 88, right: 88, top: 226, fontFamily: HEAD, fontSize: Math.min(250, 1600 / l.stat.length), fontWeight: 800, letterSpacing: '-.05em', lineHeight: 0.95, color: '#fff'}}>{l.stat}</div>}
@@ -529,7 +550,7 @@ const Spotlight: React.FC<{l: Look}> = ({l}) => {
         </div>
       )}
       <Foot l={l} ink={alpha(b.foreground, 0.75)} hi={b.accentSoft} />
-    </AbsoluteFill>
+    </Page>
   );
 };
 
@@ -542,10 +563,15 @@ export const Card: React.FC<CardProps> = (p) => {
   const {width, height} = useVideoConfig();
   const n = p.count ?? 1, i = p.index ?? 0;
   const View = looks[p.template ?? 'bold'] ?? Bold;
+  // A 9:16 picture is a story: the same look is laid out in the part of the frame the app leaves clear.
+  const story = height >= width * 1.6, k = height / 1920;
+  const T = story ? Math.round(STORY_SAFE.top * k) : 0, Bm = story ? Math.round(STORY_SAFE.bottom * k) : 0;
   return (
     <BrandContext.Provider value={b}>
       <AbsoluteFill style={{fontFamily: b.font, overflow: 'hidden'}}>
-        <View l={{...p, role: p.role ?? 'point', b, W: width, H: height, i, n, first: n > 1 && i === 0, last: n > 1 && i === n - 1}} />
+        <div style={{position: 'absolute', left: 0, right: 0, top: T, height: height - T - Bm}}>
+          <View l={{...p, role: p.role ?? 'point', b, W: width, H: height - T - Bm, T, Bm, i, n, first: n > 1 && i === 0, last: n > 1 && i === n - 1}} />
+        </div>
       </AbsoluteFill>
     </BrandContext.Provider>
   );

@@ -22,11 +22,13 @@ const Float: React.FC<{position?: SceneData['position']; wide?: number; narrow?:
   const {w, h} = useStage();
   const {out} = useFloat();
   // Phones are small, so overlays are drawn a quarter larger on vertical video.
-  const tall = h > w * 1.2, u = (Math.min(w, h) / 1080) * (tall ? 1.25 : 1);
+  // The 4:5 feed frame (and the square cut from it) is tall but much shorter than 9:16: the face sits nearer the top, so there
+  // the overlay keeps its plain size and starts just under the logo. Nothing changes on a 9:16 frame.
+  const tall = h > w * 1.2, feed = tall && h < w * 1.6, u = (Math.min(w, h) / 1080) * (tall && !feed ? 1.25 : 1);
   const spot = position ?? (tall ? 'top' : 'right');
   const width = Math.min(tall ? wide : narrow, (w * 0.92) / u);
   const left = spot === 'left' ? w * 0.05 : spot === 'right' ? w - w * 0.05 - width * u : (w - width * u) / 2;
-  const place: React.CSSProperties = spot === 'top' ? {top: h * (tall ? 0.12 : 0.08), transformOrigin: 'left top', transform: `scale(${u})`}
+  const place: React.CSSProperties = spot === 'top' ? {top: h * (feed ? 0.135 : tall ? 0.12 : 0.08), transformOrigin: 'left top', transform: `scale(${u})`}
     : spot === 'bottom' ? {bottom: h * (tall ? 0.3 : 0.1), transformOrigin: 'left bottom', transform: `scale(${u})`}
     : {top: h / 2, transformOrigin: 'left center', transform: `translateY(-50%) scale(${u})`};
   return <div style={{position: 'absolute', left, width, opacity: out, color: b.foreground, fontFamily: b.font, display: 'flex', flexDirection: 'column', alignItems: spot === 'left' ? 'flex-start' : spot === 'right' ? 'flex-end' : 'center', ...place}}>{children}</div>;

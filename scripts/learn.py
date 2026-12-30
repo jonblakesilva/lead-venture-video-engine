@@ -8,6 +8,11 @@ Files live in learn/ (never committed):
   results.jsonl  the numbers for each post
   learned.json   the defaults run.py reads
 
+Results are kept per brand, so one client's numbers never set another client's defaults. The brand that
+was in use before brands were kept apart keeps the files directly in learn/. Every other brand has its own
+folder, learn/brands/ID/. A run's posts and numbers always go to the brand the run was made for. Add
+--brand ID before the command to read or report another brand. Without it the active brand is meant.
+
 Usage:
   python scripts/learn.py log out/runs/NAME                 record the posts of a run (run.py does this for you)
   python scripts/learn.py add --post short-01 --run NAME --platform instagram --views 1800 --likes 60 --comments 4 --shares 9 [--saves 3] [--watch 46]
@@ -36,14 +41,39 @@ MIN_VIEWS = 200    # a post with fewer views than this tells us nothing yet
 LEAD = 1.15        # a winner must beat the runner-up by 15%
 
 
-def rows(name):
-    path = HOME / name
+BRAND = None       # the brand whose results are read and written. None: LVVE_BRAND from the environment, else the active brand
+BRAND_ROOT = None  # the project folder that brand lives in. None: this one
+
+
+def use_brand(brand, root=None):
+    """From now on read and write this brand's results. run.py calls this with the brand a run was started with."""
+    global BRAND, BRAND_ROOT
+    BRAND, BRAND_ROOT = (str(brand) if brand else None), root
+
+
+def home(brand=None):
+    """The folder one brand's results live in. Results from before brands were kept apart belong to one brand
+    (white_label.owner) and stay where they are, directly in learn/."""
+    brand = brand or BRAND or os.environ.get('LVVE_BRAND', '').strip()
+    try:
+        import white_label
+        root = BRAND_ROOT or ROOT
+        brand = brand or white_label.active_id(root)
+        if brand and brand != white_label.owner(root) and white_label.BRAND_ID.fullmatch(brand):
+            return HOME / 'brands' / brand
+    except ImportError:
+        pass
+    return HOME
+
+
+def rows(name, brand=None):
+    path = home(brand) / name
     return [json.loads(l) for l in path.read_text().splitlines() if l.strip()] if path.exists() else []
 
 
-def append(name, items):
-    HOME.mkdir(parents=True, exist_ok=True)
-    with open(HOME / name, 'a') as f:
+def append(name, items, brand=None):
+    home(brand).mkdir(parents=True, exist_ok=True)
+    with open(home(brand) / name, 'a') as f:
         for item in items:
             f.write(json.dumps(item) + '\n')
 
@@ -89,6 +119,13 @@ def log(run):
     run = Path(run)
     schedule = json.loads((run / 'schedule.json').read_text())
     meta = schedule.get('made_with') or {}
+    try:  # a run's posts are recorded under the brand the run was made for, whichever brand is active now
+        import white_label
+        made_for = white_label.run_brand(run)
+    except (ImportError, ValueError):
+        made_for = ''
+    if made_for:
+        use_brand(made_for, BRAND_ROOT)
     known = {(p['run'], p['post']) for p in rows('posts.jsonl')}
     fresh = [{'run': run.name, 'post': p['id'], 'text': p.get('text', '')[:200], 'title': p.get('title', ''), 'platforms': p.get('platforms', []),
               'when': p.get('when'), **features(p, meta)} for p in schedule['posts'] if p.get('include', True) and (run.name, p['id']) not in known]
@@ -217,14 +254,14 @@ def learn(min_posts=MIN_POSTS, min_views=MIN_VIEWS, write=True):
     tested = {dim: {t['value']: t['posts'] for t in learned['evidence'][dim]} for dim in DIMENSIONS}
     learned['tested'] = tested
     if write:
-        HOME.mkdir(parents=True, exist_ok=True)
-        (HOME / 'learned.json').write_text(json.dumps(learned, indent=1) + '\n')
+        home().mkdir(parents=True, exist_ok=True)
+        (home() / 'learned.json').write_text(json.dumps(learned, indent=1) + '\n')
     return learned
 
 
 def advice(options, runs_so_far):
     """What run.py should use. options: {'look': [...], 'style': [...], 'variant': [...]}. Every fourth run tries the least-tested choice."""
-    path = HOME / 'learned.json'
+    path = home() / 'learned.json'
     if not path.exists():
         return {}, []
     try:
@@ -301,13 +338,14 @@ def retention(csv_path, transcript, top=5):
     first = next((p for p in pts if p[0] >= 3), None)
     if first:
         print(f'\nStill watching at 3 seconds: {first[1]:.0f}%. ' + ('The opening is holding people.' if first[1] >= 70 else 'The first line is losing people. Try a different hook.'))
-    HOME.mkdir(parents=True, exist_ok=True)
-    (HOME / 'retention-notes.json').write_text(json.dumps({'video': str(transcript), 'drops': out}, indent=1) + '\n')
+    home().mkdir(parents=True, exist_ok=True)
+    (home() / 'retention-notes.json').write_text(json.dumps({'video': str(transcript), 'drops': out}, indent=1) + '\n')
     return out
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--brand', help='Whose results to use. Default: the active brand. A run always uses the brand it was made for.')
     sub = p.add_subparsers(dest='cmd', required=True)
     sub.add_parser('log').add_argument('run')
     a = sub.add_parser('add')
@@ -319,9 +357,17 @@ def main(argv=None):
     sub.add_parser('report')
     r = sub.add_parser('retention'); r.add_argument('csv'); r.add_argument('transcript')
     args = p.parse_args(argv)
+    if args.brand:
+        use_brand(args.brand)
     if args.cmd == 'log':
         log(args.run)
     elif args.cmd == 'add':
+        if not args.brand and (ROOT / 'out' / 'runs' / args.run).is_dir():
+            try:
+                import white_label
+                use_brand(white_label.run_brand(ROOT / 'out' / 'runs' / args.run) or None)
+            except (ImportError, ValueError):
+                pass
         if not any(q['run'] == args.run and q['post'] == args.post for q in rows('posts.jsonl')):
             raise SystemExit('That post is not recorded. Run: learn.py log out/runs/' + args.run)
         append('results.jsonl', [clean(vars(args))])

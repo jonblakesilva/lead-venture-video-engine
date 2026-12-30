@@ -12,6 +12,7 @@ Usage:
   python scripts/content_pack.py public/edited.mp4 transcript.json out/pack --speaker "Your name"
   python scripts/content_pack.py public/edited.mp4 transcript.json out/pack --section 74.8 95.8
   python scripts/content_pack.py public/edited.mp4 transcript.json out/pack --check
+  python scripts/content_pack.py public/edited.mp4 transcript.json out/pack --check --stories   (quote cards also as 9:16 stories)
 """
 import argparse, json, re, subprocess, sys
 from pathlib import Path
@@ -271,6 +272,7 @@ def main(argv=None):
     p.add_argument('--section', nargs=2, type=float, metavar=('START', 'END'), help='Part of the video to use for the carousel')
     p.add_argument('--template', choices=LOOKS + ['all'], help='Look of the cards. all renders every look so you can choose.')
     p.add_argument('--size', choices=['portrait', 'square', 'story'], default='portrait')
+    p.add_argument('--stories', action='store_true', help='Also save every quote card as a 1080x1920 story (LOOK/story-NN.png and .jpg) for Instagram and Facebook Stories')
     p.add_argument('--plan-only', action='store_true', help='Write plan.json and the photos, but do not render yet')
     p.add_argument('--check', action='store_true', help='Check an edited plan against the transcript and render it again')
     a = p.parse_args(argv)
@@ -327,7 +329,7 @@ def main(argv=None):
         print(f'Plan saved: {file}. Edit it, then run again with --check.')
         return
     sys.stdout.flush()
-    subprocess.run(['node', str(Path(__file__).with_name('cards.mjs')), str(file)] + (['--template', a.template] if a.template else []), check=True)
+    subprocess.run(['node', str(Path(__file__).with_name('cards.mjs')), str(file)] + (['--template', a.template] if a.template else []) + (['--stories'] if a.stories else []), check=True)
 
 
 if __name__ == '__main__':
